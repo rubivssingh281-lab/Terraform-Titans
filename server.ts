@@ -974,57 +974,62 @@ app.post("/api/remote/session/send", (req, res) => {
 });
 
 // --- AI Smart Phrase Expansion / Completion ---
+function runLocalCompletion(text: string): { expanded: string; suggestions: string[] } {
+  const cleanText = (str: string) => str.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+  const cleaned = cleanText(text);
+
+  let expanded = text;
+  const matchedPhrase = completionModel.corpus.find(
+    (p) => p.clean.startsWith(cleaned) || p.clean.includes(cleaned)
+  );
+  if (matchedPhrase) {
+    expanded = matchedPhrase.original;
+  } else {
+    expanded = text.charAt(0).toUpperCase() + text.slice(1);
+    if (!expanded.endsWith('.') && !expanded.endsWith('?') && !expanded.endsWith('!')) {
+      expanded += '.';
+    }
+  }
+
+  const tokens = cleaned.split(/\s+/).filter((t) => t.length > 0);
+  let suggestions: string[] = [];
+
+  if (tokens.length > 0) {
+    const lastWord = tokens[tokens.length - 1];
+    const transitions = (completionModel.transitions as Record<string, { word: string; prob: number }[]>)[lastWord];
+    if (transitions && transitions.length > 0) {
+      suggestions = transitions.slice(0, 3).map((t) => t.word.toUpperCase());
+    }
+  }
+
+  if (suggestions.length === 0) {
+    suggestions = completionModel.starts.slice(0, 3).map((s) => s.word.toUpperCase());
+  }
+
+  return { expanded, suggestions };
+}
+
+const GEMINI_TIMEOUT_MS = 8000;
+
 app.post("/api/ai/complete", aiRateLimiter, async (req, res) => {
+  const { text, mode, context } = req.body;
+  if (!text || typeof text !== "string") {
+    return res.status(400).json({ error: "Missing text input" });
+  }
+
+  const safeText = sanitizeText(text, 500);
+  if (!safeText) {
+    return res.status(400).json({ error: "Missing text input" });
+  }
+
+  const ai = getGeminiClient();
+  if (!ai) {
+    return res.json(runLocalCompletion(safeText));
+  }
+
   try {
-    const { text, mode, context } = req.body;
-    if (!text || typeof text !== "string") {
-      return res.status(400).json({ error: "Missing text input" });
-    }
-
-    const ai = getGeminiClient();
-    if (!ai) {
-      // Local NN/Transition Completion Model Fallback
-      const cleanText = (str: string) => str.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
-      const cleaned = cleanText(text);
-      
-      // 1. Expand Phrase
-      let expanded = text;
-      const matchedPhrase = completionModel.corpus.find(p => p.clean.startsWith(cleaned) || p.clean.includes(cleaned));
-      if (matchedPhrase) {
-        expanded = matchedPhrase.original;
-      } else {
-        // Simple sentence casing
-        expanded = text.charAt(0).toUpperCase() + text.slice(1);
-        if (!expanded.endsWith('.') && !expanded.endsWith('?') && !expanded.endsWith('!')) {
-          expanded += '.';
-        }
-      }
-
-      // 2. Generate Suggestions
-      const tokens = cleaned.split(/\s+/).filter(t => t.length > 0);
-      let suggestions: string[] = [];
-      
-      if (tokens.length > 0) {
-        const lastWord = tokens[tokens.length - 1];
-        const transitions = (completionModel.transitions as Record<string, { word: string; prob: number }[]>)[lastWord];
-        if (transitions && transitions.length > 0) {
-          suggestions = transitions.slice(0, 3).map(t => t.word.toUpperCase());
-        }
-      }
-      
-      if (suggestions.length === 0) {
-        // Fallback to starting words
-        suggestions = completionModel.starts.slice(0, 3).map(s => s.word.toUpperCase());
-      }
-
-      return res.json({
-        expanded,
-        suggestions
-      });
-    }
-
     const prompt = `You are an AI assistant for Echolytix, a communication tool for individuals with speech/motor impairments.
-The user provided this input text fragment via ${mode || "blink/gesture/morse"}: "${text}".
+The user provided this input text fragment via ${mode || "blink/gesture/morse"}: "${safeText}".
 Context: ${context || "General assistance"}.
 
 Provide:
@@ -1037,27 +1042,34 @@ Return ONLY a valid JSON object matching this schema:
   "suggestions": ["string", "string", "string"]
 }`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-      }
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      const timer = setTimeout(() => reject(new Error("Gemini API timeout")), GEMINI_TIMEOUT_MS);
+      if (timer.unref) timer.unref();
     });
+
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+        }
+      }),
+      timeoutPromise
+    ]);
 
     const resultText = response.text || "{}";
     const parsed = JSON.parse(resultText);
 
     return res.json({
-      expanded: parsed.expanded || text,
-      suggestions: parsed.suggestions || [text + " PLEASE", text + " THANK YOU"]
+      expanded: parsed.expanded || safeText,
+      suggestions: parsed.suggestions || [safeText + " PLEASE", safeText + " THANK YOU"]
     });
   } catch (err: any) {
-    console.error("Error in AI complete route:", err);
-    return res.status(500).json({
-      error: "AI completion failed",
-      expanded: req.body.text || "",
-      suggestions: []
+    console.warn("Gemini AI failed or timed out, falling back to local model:", err?.message || err);
+    return res.json({
+      ...runLocalCompletion(safeText),
+      fallback: true
     });
   }
 });
@@ -1078,7 +1090,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Echolytix Server & Database running locally on http://localhost:${PORT}`);
     // Retrieve and log local Wi-Fi IP address
     const nets = os.networkInterfaces();
@@ -1090,6 +1102,40 @@ async function startServer() {
       }
     }
   });
+
+  // Graceful Shutdown Lifecycle (closes SSE streams, HTTP server, and SQLite WAL cleanly)
+  let isShuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Lifecycle] Received ${signal}. Shutting down gracefully...`);
+
+    for (const [, session] of remoteSessions.entries()) {
+      if (session.laptopRes) {
+        try {
+          session.laptopRes.end();
+        } catch {
+          // Ignore closed stream errors
+        }
+      }
+    }
+    remoteSessions.clear();
+
+    const forceExitTimer = setTimeout(() => {
+      closeDatabase();
+      process.exit(0);
+    }, 5000);
+    if (forceExitTimer.unref) forceExitTimer.unref();
+
+    server.close(() => {
+      clearTimeout(forceExitTimer);
+      closeDatabase();
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 startServer();
