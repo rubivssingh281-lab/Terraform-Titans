@@ -320,12 +320,19 @@ function sanitizeText(input: unknown, maxLength = 500): string {
     .slice(0, maxLength);
 }
 
+// Clamp query pagination limits to prevent negative or unbounded table scans
+function parsePositiveLimit(raw: unknown, defaultLimit = 20, maxLimit = 100): number {
+  const parsed = typeof raw === "string" ? parseInt(raw, 10) : NaN;
+  if (!Number.isFinite(parsed) || parsed < 1) return defaultLimit;
+  return Math.min(parsed, maxLimit);
+}
+
 // ---------------- REST API ENDPOINTS ----------------
 
 // --- Recent Phrases History (private to the logged-in patient) ---
 app.get("/api/phrases", authenticateToken, (req: any, res) => {
   try {
-    const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
+    const limit = parsePositiveLimit(req.query.limit, 20, 100);
     const phrases = getRecentPhrases(req.patient.id, limit);
     return res.json(phrases);
   } catch (err: any) {
@@ -764,7 +771,7 @@ app.post("/api/support", (req, res) => {
 
 app.get("/api/support", authenticateToken, (req, res) => {
   try {
-    const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
+    const limit = parsePositiveLimit(req.query.limit, 50, 100);
     const requests = getSupportRequests(limit);
     return res.json(requests);
   } catch (err: any) {
@@ -814,7 +821,7 @@ app.post("/api/emergency/sos", sosRateLimiter, (req, res) => {
 
 app.get("/api/emergency/sos", (req, res) => {
   try {
-    const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+    const limit = parsePositiveLimit(req.query.limit, 10, 50);
     const alerts = getRecentSosAlerts(null, limit);
     return res.json(alerts);
   } catch (err: any) {
@@ -1089,6 +1096,19 @@ async function startServer() {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
+
+  // Global JSON Error Handler (catches malformed JSON bodies & oversized payloads cleanly)
+  app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const requestId = (req as any).requestId;
+    if (err?.type === "entity.too.large") {
+      return res.status(413).json({ error: "Request payload exceeds 64kb limit.", requestId });
+    }
+    if (err instanceof SyntaxError && "body" in err) {
+      return res.status(400).json({ error: "Malformed JSON request body.", requestId });
+    }
+    console.error(`[Error] ${requestId || "-"} Unhandled server error:`, err);
+    return res.status(err?.status || 500).json({ error: "Internal server error.", requestId });
+  });
 
   const server = app.listen(PORT, () => {
     console.log(`Echolytix Server & Database running locally on http://localhost:${PORT}`);

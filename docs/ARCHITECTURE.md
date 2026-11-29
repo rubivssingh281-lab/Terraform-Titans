@@ -149,3 +149,18 @@ EcholytiX adheres to WCAG 2.1 AA accessibility and progressive enhancement stand
 4. **Performance & Caregiver Workflows**:
    - **Route-Level Code Splitting**: `React.lazy` and `Suspense` split heavy MediaPipe WASM and speech modules into on-demand chunks, reducing initial JavaScript bundle size.
    - **Speech History Search & Export**: Real-time text search, modality filtering (`Blink`, `Sign`, `Morse`, `TTS`), and `.txt` transcript export in `Dashboard`.
+
+## Backend Resilience, Observability & Database Architecture
+
+1. **SQLite WAL Tuning & Indexing**:
+   - Configures `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, and `PRAGMA busy_timeout = 5000` for concurrent read/write resilience.
+   - Composite indexes on `recent_phrases(patient_id, created_at DESC)`, `sessions(expires_at)`, `sos_alerts(timestamp DESC)`, and `category_phrases(category_id)`.
+
+2. **Observability & Readiness**:
+   - Attaches `X-Request-Id` correlation headers and logs high-resolution HTTP response latency (`[HTTP] <id> <method> <url> -> <status> (<ms>ms)`).
+   - `GET /api/health` executes `SELECT 1` via `checkDatabaseHealth()` and returns `503` if SQLite is unreachable.
+
+3. **Graceful Lifecycle, Bounded Queries & AI Fallback**:
+   - `SIGINT`/`SIGTERM` handlers close active SSE streams, drain HTTP connections, and close the SQLite handle cleanly.
+   - Gemini AI completion calls enforce an 8-second timeout (`GEMINI_TIMEOUT_MS`) with automatic fallback to the on-device transition model.
+   - Query `limit` parameters are clamped via `parsePositiveLimit()`, and malformed/oversized JSON requests return structured JSON `400`/`413` responses.
