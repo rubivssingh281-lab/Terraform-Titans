@@ -11,10 +11,12 @@ const dbPath = process.env.DATABASE_PATH
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 const db = new DatabaseSync(dbPath);
 
-// Enable WAL mode & foreign keys
+// Enable WAL mode, foreign keys, and busy timeout for concurrent write resilience
 try {
   db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
 } catch (e) {
   // Pragma warning catch
 }
@@ -172,6 +174,18 @@ export function initDatabase() {
       message TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+  `);
+
+  // Performance Indexes on Hot Query Paths
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_recent_phrases_patient_created
+      ON recent_phrases(patient_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires_at
+      ON sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_sos_alerts_timestamp
+      ON sos_alerts(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_category_phrases_category_id
+      ON category_phrases(category_id);
   `);
 
   seedDefaultData();
@@ -589,6 +603,24 @@ export function getSupportRequests(limit = 50) {
     LIMIT ?
   `);
   return stmt.all(limit);
+}
+
+// Health & Lifecycle Helpers
+export function checkDatabaseHealth(): boolean {
+  try {
+    const row = db.prepare('SELECT 1 as ok').get() as { ok?: number } | undefined;
+    return row?.ok === 1;
+  } catch {
+    return false;
+  }
+}
+
+export function closeDatabase(): void {
+  try {
+    db.close();
+  } catch {
+    // Ignore if already closed
+  }
 }
 
 export default db;
