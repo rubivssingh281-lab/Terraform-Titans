@@ -37,7 +37,9 @@ import {
   createSupportRequest,
   getSupportRequests,
   purgeExpiredSessions,
-  purgeExpiredPasswordResets
+  purgeExpiredPasswordResets,
+  checkDatabaseHealth,
+  closeDatabase
 } from "./database.ts";
 import completionModel from "./src/data/completion_model.json";
 
@@ -95,13 +97,22 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: "64kb" }));
 
-// Log all incoming requests for diagnostics
+// Request Correlation ID & Structured Latency Logging Middleware
 app.use((req, res, next) => {
-  console.log(`[Echolytix Request] ${req.method} ${req.url} - Headers: ${JSON.stringify({
-    host: req.headers.host,
-    origin: req.headers.origin,
-    'x-forwarded-for': req.headers['x-forwarded-for']
-  })}`);
+  const incomingId = typeof req.headers["x-request-id"] === "string" ? req.headers["x-request-id"].trim() : "";
+  const requestId = /^[a-zA-Z0-9_-]{8,64}$/.test(incomingId) ? incomingId : crypto.randomUUID();
+  const startNs = process.hrtime.bigint();
+
+  res.setHeader("X-Request-Id", requestId);
+  (req as any).requestId = requestId;
+
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+    console.log(
+      `[HTTP] ${requestId} ${req.method} ${req.originalUrl || req.url} -> ${res.statusCode} (${durationMs.toFixed(1)}ms)`
+    );
+  });
+
   next();
 });
 
@@ -126,7 +137,8 @@ app.use((req, res, next) => {
 
   res.header("Access-Control-Allow-Credentials", "true");
   res.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS, POST, PUT, DELETE");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Request-Id");
+  res.header("Access-Control-Expose-Headers", "X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After");
 
   if (!origin) {
     return next();
@@ -148,7 +160,14 @@ app.use((req, res, next) => {
 });
 
 app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", service: "echolytix" });
+  const dbOk = checkDatabaseHealth();
+  const payload = {
+    status: dbOk ? "ok" : "degraded",
+    service: "echolytix",
+    database: dbOk ? "connected" : "disconnected",
+    uptimeSeconds: Math.floor(process.uptime())
+  };
+  return res.status(dbOk ? 200 : 503).json(payload);
 });
 
 // --- Authentication Middleware ---
