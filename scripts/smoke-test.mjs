@@ -73,6 +73,7 @@ async function main() {
     const r = await api('GET', '/api/health');
     assert(r.status === 200, `HTTP ${r.status}`);
     assert(r.data.status === 'ok', 'health status should be ok');
+    assert(r.data.database === 'connected', 'database should report connected');
   });
 
   // ---------- Frontend & static assets ----------
@@ -118,10 +119,15 @@ async function main() {
   });
 
   await check('POST /api/categories + add phrase to category', async () => {
-    const cat = await api('POST', '/api/categories', { name: `Smoke ${unique()}` }, contentUser.token);
+    const catName = `Smoke ${unique()}`;
+    const cat = await api('POST', '/api/categories', { name: catName }, contentUser.token);
     assert(cat.status === 201 && cat.data.id, `category HTTP ${cat.status}`);
+    const dup = await api('POST', '/api/categories', { name: catName }, contentUser.token);
+    assert(dup.status === 409, `duplicate category should 409, got ${dup.status}`);
     const phrase = await api('POST', `/api/categories/${cat.data.id}/phrases`, { text: 'Smoke phrase' }, contentUser.token);
     assert(phrase.status === 201, `phrase HTTP ${phrase.status}`);
+    const missing = await api('POST', '/api/categories/999999/phrases', { text: 'Orphan' }, contentUser.token);
+    assert(missing.status === 404, `missing category should 404, got ${missing.status}`);
   });
 
   await check('GET /api/settings', async () => {
@@ -154,6 +160,11 @@ async function main() {
     assert(list.status === 200 && list.data.some((a) => a.message === message), 'alert not found in list');
   });
 
+  await check('POST /api/emergency/sos rejects out-of-bounds coordinates', async () => {
+    const r = await api('POST', '/api/emergency/sos', { message: 'Bad coords', latitude: 999, longitude: 0 });
+    assert(r.status === 400, `expected 400, got ${r.status}`);
+  });
+
   // ---------- Remote session (pairing + SSE) ----------
   await check('GET /api/remote/session/info', async () => {
     const r = await api('GET', '/api/remote/session/info');
@@ -176,6 +187,9 @@ async function main() {
     assert(stream.status === 200, `stream HTTP ${stream.status}`);
     const reader = stream.body.getReader();
     await readUntil(reader, (b) => b.includes('"type":"status"'), 5000);
+
+    const badEvent = await api('POST', '/api/remote/session/send', { code, type: 'invalid_event_type', value: 'x' });
+    assert(badEvent.status === 400, `unsupported event type should 400, got ${badEvent.status}`);
 
     const sent = await api('POST', '/api/remote/session/send', { code, type: 'char', value: 'Z' });
     assert(sent.status === 200, `send HTTP ${sent.status}`);

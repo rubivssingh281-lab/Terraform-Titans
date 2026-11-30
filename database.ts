@@ -604,6 +604,23 @@ export function deletePasswordReset(email: string) {
   return stmt.run(email);
 }
 
+export function completePasswordResetTransaction(patientId: number, email: string, passwordHash: string) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('UPDATE patients SET password = ? WHERE id = ?').run(passwordHash, patientId);
+    db.prepare('DELETE FROM password_resets WHERE email = ?').run(email);
+    db.prepare('DELETE FROM sessions WHERE patient_id = ?').run(patientId);
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
+  }
+}
+
 export function updatePatientPassword(id: number, passwordHash: string) {
   const stmt = db.prepare('UPDATE patients SET password = ? WHERE id = ?');
   return stmt.run(passwordHash, id);

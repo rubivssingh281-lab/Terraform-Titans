@@ -164,3 +164,4 @@ EcholytiX adheres to WCAG 2.1 AA accessibility and progressive enhancement stand
    - `SIGINT`/`SIGTERM` handlers close active SSE streams, drain HTTP connections, and close the SQLite handle cleanly.
    - Gemini AI completion calls enforce an 8-second timeout (`GEMINI_TIMEOUT_MS`) with automatic fallback to the on-device transition model.
    - Query `limit` parameters are clamped via `parsePositiveLimit()`, and malformed/oversized JSON requests return structured JSON `400`/`413` responses.
+   - Category queries use a single `LEFT JOIN` (zero N+1), pairing codes and OTPs use `crypto.randomInt` CSPRNG, remote pairing maps are bounded (`MAX_REMOTE_SESSIONS = 1000`), and password resets revoke all prior active sessions inside an atomic `BEGIN IMMEDIATE` SQLite transaction.

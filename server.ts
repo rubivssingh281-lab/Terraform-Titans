@@ -35,6 +35,7 @@ import {
   createPasswordReset,
   getPasswordReset,
   deletePasswordReset,
+  completePasswordResetTransaction,
   updatePatientPassword,
   createSupportRequest,
   getSupportRequests,
@@ -630,8 +631,8 @@ app.post("/api/auth/forgot-password", otpRateLimiter, (req, res) => {
       return res.status(404).json({ error: "No patient account found with this email address." });
     }
 
-    // Generate 6-digit OTP code
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate 6-digit OTP code using CSPRNG
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins expiry
     createPasswordReset(email, otp, expiresAt);
 
@@ -692,10 +693,9 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
       return res.status(404).json({ error: "Associated patient account not found." });
     }
 
-    // Hash and update the password
+    // Hash password, clear OTP, and revoke active sessions atomically
     const hash = hashPassword(newPassword);
-    updatePatientPassword(patient.id, hash);
-    deletePasswordReset(email);
+    completePasswordResetTransaction(patient.id, email, hash);
 
     return res.json({ success: true, message: "Password updated successfully. You can now log in." });
   } catch (err: any) {
