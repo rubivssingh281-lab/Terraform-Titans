@@ -848,9 +848,22 @@ interface RemoteSession {
 }
 
 const remoteSessions = new Map<string, RemoteSession>();
+const MAX_REMOTE_SESSIONS = 1000;
+const ALLOWED_REMOTE_EVENT_TYPES = new Set([
+  "connected",
+  "char",
+  "word",
+  "phrase",
+  "speak",
+  "morse",
+  "beep",
+  "sos",
+  "clear",
+  "backspace"
+]);
 
 // Cleanup stale sessions every 10 minutes (remove after 2 hours)
-setInterval(() => {
+const remoteCleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [code, session] of remoteSessions.entries()) {
     if (now - session.createdAt > 2 * 60 * 60 * 1000) {
@@ -863,6 +876,7 @@ setInterval(() => {
     }
   }
 }, 10 * 60 * 1000);
+if (remoteCleanupTimer.unref) remoteCleanupTimer.unref();
 
 app.get("/api/remote/session/info", (req, res) => {
   try {
@@ -884,10 +898,22 @@ app.get("/api/remote/session/info", (req, res) => {
 
 app.post("/api/remote/session/create", (req, res) => {
   try {
+    // Evict oldest session if map reaches capacity to prevent memory exhaustion
+    if (remoteSessions.size >= MAX_REMOTE_SESSIONS) {
+      const oldestKey = remoteSessions.keys().next().value;
+      if (oldestKey) {
+        const oldest = remoteSessions.get(oldestKey);
+        if (oldest?.laptopRes) {
+          try { oldest.laptopRes.end(); } catch { }
+        }
+        remoteSessions.delete(oldestKey);
+      }
+    }
+
     let code = "";
-    // Keep generating until unique
+    // Keep generating with CSPRNG until unique
     do {
-      code = Math.floor(100000 + Math.random() * 900000).toString();
+      code = crypto.randomInt(100000, 1000000).toString();
     } while (remoteSessions.has(code));
 
     remoteSessions.set(code, {
@@ -964,8 +990,11 @@ app.get("/api/remote/session/stream", (req, res) => {
 app.post("/api/remote/session/send", (req, res) => {
   try {
     const { code, type, value } = req.body;
-    if (!code || !type) {
+    if (!code || typeof code !== "string" || !type || typeof type !== "string") {
       return res.status(400).json({ error: "Code and type are required" });
+    }
+    if (!ALLOWED_REMOTE_EVENT_TYPES.has(type)) {
+      return res.status(400).json({ error: "Unsupported remote event type" });
     }
 
     const session = remoteSessions.get(code);
@@ -977,8 +1006,10 @@ app.post("/api/remote/session/send", (req, res) => {
       session.deviceConnected = true;
     }
 
+    const safeValue = typeof value === "string" ? sanitizeText(value, 500) : value;
+
     if (session.laptopRes) {
-      session.laptopRes.write(`data: ${JSON.stringify({ type, value })}\n\n`);
+      session.laptopRes.write(`data: ${JSON.stringify({ type, value: safeValue })}\n\n`);
     }
 
     return res.json({ success: true });
