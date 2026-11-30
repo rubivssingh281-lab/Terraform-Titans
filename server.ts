@@ -16,6 +16,8 @@ import {
   addQuickPhrase,
   deleteQuickPhrase,
   getCategoriesWithPhrases,
+  getCategoryById,
+  getCategoryByName,
   addCategory,
   addPhraseToCategory,
   getSettings,
@@ -175,22 +177,22 @@ const authenticateToken = (req: any, res: any, next: any) => {
   try {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    
+
     if (!token) {
       return res.status(401).json({ error: "Session token is missing. Access unauthorized." });
     }
-    
+
     const session = getSession(token) as any;
     if (!session) {
       return res.status(401).json({ error: "Invalid session token. Please log in again." });
     }
-    
+
     const expiresAt = new Date(session.expires_at);
     if (expiresAt < new Date()) {
       deleteSession(token);
       return res.status(401).json({ error: "Session has expired. Please log in again." });
     }
-    
+
     // Attach patient data (without password) to the request object
     req.patient = session;
     next();
@@ -441,6 +443,9 @@ app.post("/api/categories", authenticateToken, (req, res) => {
     if (!cleanName) {
       return res.status(400).json({ error: "Category name cannot be empty" });
     }
+    if (getCategoryByName(cleanName)) {
+      return res.status(409).json({ error: "Category already exists" });
+    }
     const newCat = addCategory(cleanName);
     return res.status(201).json(newCat);
   } catch (err: any) {
@@ -451,7 +456,7 @@ app.post("/api/categories", authenticateToken, (req, res) => {
 
 app.post("/api/categories/:id/phrases", authenticateToken, (req, res) => {
   try {
-    const categoryId = parseInt(req.params.id);
+    const categoryId = parseInt(req.params.id, 10);
     const { text } = req.body;
     if (!text || isNaN(categoryId)) {
       return res.status(400).json({ error: "Valid category ID and phrase text are required" });
@@ -459,6 +464,9 @@ app.post("/api/categories/:id/phrases", authenticateToken, (req, res) => {
     const cleanText = sanitizeText(text, 500);
     if (!cleanText) {
       return res.status(400).json({ error: "Phrase text cannot be empty" });
+    }
+    if (!getCategoryById(categoryId)) {
+      return res.status(404).json({ error: "Category not found" });
     }
     const result = addPhraseToCategory(categoryId, cleanText);
     return res.status(201).json(result);
@@ -598,7 +606,7 @@ app.post("/api/auth/logout", (req, res) => {
   try {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    
+
     if (token) {
       deleteSession(token);
     }
@@ -849,7 +857,7 @@ setInterval(() => {
       if (session.laptopRes) {
         try {
           session.laptopRes.end();
-        } catch (e) {}
+        } catch (e) { }
       }
       remoteSessions.delete(code);
     }

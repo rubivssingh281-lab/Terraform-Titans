@@ -405,7 +405,7 @@ export function getQuickPhrases() {
 }
 
 export function addQuickPhrase(label: string, morse: string, category = 'Custom') {
-  const id = 'q_' + Date.now();
+  const id = 'q_' + crypto.randomUUID();
   const stmt = db.prepare('INSERT INTO quick_phrases (id, label, morse, category) VALUES (?, ?, ?, ?)');
   stmt.run(id, label, morse, category);
   return { id, label, morse, category };
@@ -416,16 +416,40 @@ export function deleteQuickPhrase(id: string) {
   return dbStmt.run(id);
 }
 
-// Categories & Phrases
+// Categories & Phrases (single LEFT JOIN avoids N+1 queries)
 export function getCategoriesWithPhrases() {
-  const categories = db.prepare('SELECT id, name as category FROM categories ORDER BY id ASC').all() as any[];
-  const getPhrases = db.prepare('SELECT text FROM category_phrases WHERE category_id = ?');
+  const rows = db.prepare(`
+    SELECT c.id, c.name as category, cp.text as phrase
+    FROM categories c
+    LEFT JOIN category_phrases cp ON cp.category_id = c.id
+    ORDER BY c.id ASC, cp.id ASC
+  `).all() as { id: number; category: string; phrase: string | null }[];
 
-  return categories.map(cat => ({
-    id: Number(cat.id),
-    category: String(cat.category),
-    phrases: (getPhrases.all(cat.id) as any[]).map(p => String(p.text))
-  }));
+  const map = new Map<number, { id: number; category: string; phrases: string[] }>();
+  for (const row of rows) {
+    const id = Number(row.id);
+    let entry = map.get(id);
+    if (!entry) {
+      entry = { id, category: String(row.category), phrases: [] };
+      map.set(id, entry);
+    }
+    if (row.phrase !== null) {
+      entry.phrases.push(String(row.phrase));
+    }
+  }
+  return Array.from(map.values());
+}
+
+export function getCategoryById(id: number) {
+  return db.prepare('SELECT id, name as category FROM categories WHERE id = ?').get(id) as
+    | { id: number; category: string }
+    | undefined;
+}
+
+export function getCategoryByName(name: string) {
+  return db.prepare('SELECT id, name as category FROM categories WHERE LOWER(name) = LOWER(?)').get(name) as
+    | { id: number; category: string }
+    | undefined;
 }
 
 export function addCategory(name: string) {
