@@ -314,6 +314,20 @@ const aiRateLimiter = createRateLimiter({
   prefix: "ai"
 });
 
+const supportRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: "Too many support submissions. Please try again later.",
+  prefix: "support"
+});
+
+const remoteCreateRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: "Too many remote pairing sessions created. Please try again later.",
+  prefix: "remote"
+});
+
 // --- Input Sanitization & XSS Mitigation Utility ---
 function sanitizeText(input: unknown, maxLength = 500): string {
   if (typeof input !== "string") return "";
@@ -770,7 +784,7 @@ app.post("/api/auth/profile", authenticateToken, (req: any, res) => {
 });
 
 // --- Caregiver Support & Feedback Form ---
-app.post("/api/support", (req, res) => {
+app.post("/api/support", supportRateLimiter, (req, res) => {
   try {
     const { name, email, message } = req.body;
     if (!name || !email || !message) {
@@ -930,7 +944,7 @@ app.get("/api/remote/session/info", (req, res) => {
   }
 });
 
-app.post("/api/remote/session/create", (req, res) => {
+app.post("/api/remote/session/create", remoteCreateRateLimiter, (req, res) => {
   try {
     // Evict oldest session if map reaches capacity to prevent memory exhaustion
     if (remoteSessions.size >= MAX_REMOTE_SESSIONS) {
@@ -1164,8 +1178,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, "/");
+          if (normalized.endsWith("/index.html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          } else if (normalized.includes("/assets/")) {
+            res.setHeader("Cache-Control", "public, max-age=604800, immutable");
+          } else if (normalized.includes("/models/") || normalized.includes("/wasm/")) {
+            res.setHeader("Cache-Control", "public, max-age=86400");
+          }
+        }
+      })
+    );
     app.get("/{*splat}", (req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
