@@ -25,6 +25,7 @@ import {
   getPatientByEmail,
   updatePatientProfile,
   createSosAlert,
+  acknowledgeSosAlert,
   getRecentSosAlerts,
   verifyPassword,
   hashPassword,
@@ -139,7 +140,7 @@ app.use((req, res, next) => {
   }
 
   res.header("Access-Control-Allow-Credentials", "true");
-  res.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS, POST, PUT, DELETE");
+  res.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS, POST, PUT, PATCH, DELETE");
   res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Request-Id");
   res.header("Access-Control-Expose-Headers", "X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After");
 
@@ -802,9 +803,12 @@ app.get("/api/support", authenticateToken, (req, res) => {
 });
 
 // --- SOS Emergency Distress Signal ---
-app.post("/api/emergency/sos", sosRateLimiter, (req, res) => {
+app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => {
   try {
     const { patientId, message, latitude, longitude } = req.body;
+    const resolvedPatientId = req.patient?.id
+      ? Number(req.patient.id)
+      : (patientId && Number.isFinite(Number(patientId)) ? Number(patientId) : null);
 
     const lat = latitude !== undefined && latitude !== null ? Number(latitude) : 0;
     const lng = longitude !== undefined && longitude !== null ? Number(longitude) : 0;
@@ -821,13 +825,13 @@ app.post("/api/emergency/sos", sosRateLimiter, (req, res) => {
     // Conspicuously log distress beacon in server output
     console.log("\n🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨");
     console.log(`🚨 EMERGENCY DISTRESS SIGNAL RECEIVED AT ${new Date().toLocaleTimeString()}`);
-    console.log(`🚨 PATIENT ID: ${patientId || "GUEST"}`);
+    console.log(`🚨 PATIENT ID: ${resolvedPatientId || "GUEST"}`);
     console.log(`🚨 MESSAGE: "${cleanMessage}"`);
     console.log(`🚨 POSITION: Latitude ${lat}, Longitude ${lng}`);
     console.log("🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨\n");
 
     const result = createSosAlert(
-      patientId ? Number(patientId) : null,
+      resolvedPatientId,
       cleanMessage,
       lat,
       lng
@@ -837,6 +841,23 @@ app.post("/api/emergency/sos", sosRateLimiter, (req, res) => {
   } catch (err: any) {
     console.error("Error logging emergency SOS:", err);
     return res.status(500).json({ error: "Failed to dispatch SOS alert signal" });
+  }
+});
+
+app.patch("/api/emergency/sos/:id/acknowledge", authenticateToken, (req, res) => {
+  try {
+    const alertId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(alertId) || alertId < 1) {
+      return res.status(400).json({ error: "Valid SOS alert ID is required." });
+    }
+    const updated = acknowledgeSosAlert(alertId);
+    if (!updated) {
+      return res.status(404).json({ error: "SOS alert not found." });
+    }
+    return res.json(updated);
+  } catch (err: any) {
+    console.error("Error acknowledging SOS alert:", err);
+    return res.status(500).json({ error: "Failed to acknowledge SOS alert." });
   }
 });
 

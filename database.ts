@@ -487,8 +487,14 @@ export function createSosAlert(patientId: number | null, message: string, latitu
     VALUES (?, ?, ?, ?, ?)
   `);
   const timestamp = new Date().toISOString();
-  insert.run(patientId, message, latitude, longitude, timestamp);
-  return { success: true, timestamp };
+  const info = insert.run(patientId, message, latitude, longitude, timestamp);
+  return { success: true, id: Number(info.lastInsertRowid), timestamp };
+}
+
+export function acknowledgeSosAlert(id: number) {
+  const info = db.prepare(`UPDATE sos_alerts SET status = 'ACKNOWLEDGED' WHERE id = ?`).run(id);
+  if (Number(info.changes) === 0) return null;
+  return db.prepare('SELECT * FROM sos_alerts WHERE id = ?').get(id);
 }
 
 export function getRecentSosAlerts(patientId: number | null = null, limit = 10) {
