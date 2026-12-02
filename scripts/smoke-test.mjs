@@ -155,9 +155,14 @@ async function main() {
   await check('POST /api/emergency/sos stores the alert', async () => {
     const message = `Smoke SOS ${unique()}`;
     const r = await api('POST', '/api/emergency/sos', { message, latitude: 0, longitude: 0 });
-    assert(r.status === 201 && r.data.success === true, `HTTP ${r.status}`);
+    assert(r.status === 201 && r.data.success === true && r.data.id, `HTTP ${r.status}`);
     const list = await api('GET', '/api/emergency/sos?limit=20');
     assert(list.status === 200 && list.data.some((a) => a.message === message), 'alert not found in list');
+
+    const ack = await api('PATCH', `/api/emergency/sos/${r.data.id}/acknowledge`, null, contentUser.token);
+    assert(ack.status === 200 && ack.data.status === 'ACKNOWLEDGED', `ack HTTP ${ack.status}`);
+    const missingAck = await api('PATCH', '/api/emergency/sos/999999/acknowledge', null, contentUser.token);
+    assert(missingAck.status === 404, `missing ack should 404, got ${missingAck.status}`);
   });
 
   await check('POST /api/emergency/sos rejects out-of-bounds coordinates', async () => {
@@ -248,8 +253,9 @@ async function main() {
   });
 
   await check('auth: profile update saves own profile', async () => {
-    const r = await api('POST', '/api/auth/profile', { id: userA.id, name: 'Smoke A Updated', age: 30 }, userA.token);
+    const r = await api('POST', '/api/auth/profile', { id: userA.id, name: 'Smoke A Updated', age: 30, tts_speed: 99 }, userA.token);
     assert(r.status === 200 && r.data.name === 'Smoke A Updated', `HTTP ${r.status}`);
+    assert(r.data.tts_speed === 2.0, `tts_speed should clamp to 2.0, got ${r.data.tts_speed}`);
     assert(r.data.password === undefined, 'password field leaked in response');
   });
 

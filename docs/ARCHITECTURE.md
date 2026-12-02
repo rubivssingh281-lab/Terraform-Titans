@@ -165,3 +165,4 @@ EcholytiX adheres to WCAG 2.1 AA accessibility and progressive enhancement stand
    - Gemini AI completion calls enforce an 8-second timeout (`GEMINI_TIMEOUT_MS`) with automatic fallback to the on-device transition model.
    - Query `limit` parameters are clamped via `parsePositiveLimit()`, and malformed/oversized JSON requests return structured JSON `400`/`413` responses.
    - Category queries use a single `LEFT JOIN` (zero N+1), pairing codes and OTPs use `crypto.randomInt` CSPRNG, remote pairing maps are bounded (`MAX_REMOTE_SESSIONS = 1000`), and password resets revoke all prior active sessions inside an atomic `BEGIN IMMEDIATE` SQLite transaction.
+   - OTP verification uses `crypto.timingSafeEqual`, legacy password hashes auto-upgrade to PBKDF2-HMAC-SHA512 on login, SOS alerts support `PATCH /api/emergency/sos/:id/acknowledge`, calibration fields are clamped to safe bounds, and production static assets enforce tiered `Cache-Control` headers.

@@ -353,6 +353,13 @@ function safeEqualString(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+// Clamp numeric inputs safely to prevent NaN or out-of-range calibration persistence
+function clampNumber(raw: unknown, fallback: number, min: number, max: number): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
 // ---------------- REST API ENDPOINTS ----------------
 
 // --- Recent Phrases History (private to the logged-in patient) ---
@@ -517,7 +524,12 @@ app.put("/api/settings", authenticateToken, (req, res) => {
     if (!key || value === undefined) {
       return res.status(400).json({ error: "Key and value are required" });
     }
-    const updated = updateSetting(key, String(value));
+    const cleanKey = sanitizeText(key, 100);
+    const cleanValue = sanitizeText(String(value), 500);
+    if (!cleanKey) {
+      return res.status(400).json({ error: "Valid setting key is required" });
+    }
+    const updated = updateSetting(cleanKey, cleanValue);
     return res.json(updated);
   } catch (err: any) {
     console.error("Error updating setting:", err);
@@ -765,14 +777,14 @@ app.post("/api/auth/profile", authenticateToken, (req: any, res) => {
     const updated = updatePatientProfile(
       Number(req.patient.id),
       cleanName,
-      Number(age || 0),
+      Math.round(clampNumber(age, 0, 0, 150)),
       cleanMedicalId,
       cleanCaregiverName,
       cleanCaregiverPhone,
       cleanEmergencyEmail,
-      Number(tts_speed || 1.0),
-      Number(blink_threshold || 0.18),
-      Number(commit_delay || 1800)
+      clampNumber(tts_speed, 1.0, 0.5, 2.0),
+      clampNumber(blink_threshold, 0.18, 0.05, 0.5),
+      Math.round(clampNumber(commit_delay, 1800, 200, 10000))
     );
 
     const { password: _, ...safePatient } = updated as any;
