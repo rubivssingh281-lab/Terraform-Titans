@@ -330,6 +330,14 @@ function parsePositiveLimit(raw: unknown, defaultLimit = 20, maxLimit = 100): nu
   return Math.min(parsed, maxLimit);
 }
 
+// Constant-time string comparison for OTPs & sensitive tokens
+function safeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 // ---------------- REST API ENDPOINTS ----------------
 
 // --- Recent Phrases History (private to the logged-in patient) ---
@@ -581,6 +589,11 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
       return res.status(401).json({ error: "Invalid credentials. Incorrect email or password." });
     }
 
+    // Transparently upgrade legacy password hashes to PBKDF2-HMAC-SHA512
+    if (!String(patient.password).startsWith("pbkdf2$")) {
+      updatePatientPassword(patient.id, hashPassword(password));
+    }
+
     // Create session token (expires in 24 hours)
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -668,7 +681,7 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
     }
 
     const reset = getPasswordReset(email) as any;
-    if (!reset || reset.token !== otp) {
+    if (!reset || !safeEqualString(String(reset.token), String(otp))) {
       return res.status(400).json({ error: "Invalid OTP code. Please double check and try again." });
     }
 
