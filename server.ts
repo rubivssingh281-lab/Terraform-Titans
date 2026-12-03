@@ -374,6 +374,39 @@ function validatePasswordStrength(password: string): string | null {
   return null;
 }
 
+// Structured Security Audit Logger (non-PII / redacted identifiers)
+function auditLog(event: string, details: Record<string, unknown>): void {
+  console.log(
+    `[AUDIT] ${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event,
+      ...details
+    })}`
+  );
+}
+
+// RFC 9457 Problem Details responder (keeps `error` field for backward compatibility)
+function sendProblem(
+  res: express.Response,
+  status: number,
+  title: string,
+  detail: string,
+  req?: express.Request
+) {
+  const requestId = req ? (req as any).requestId : undefined;
+  return res
+    .status(status)
+    .type("application/problem+json")
+    .json({
+      type: `https://httpstatuses.com/${status}`,
+      title,
+      status,
+      detail,
+      error: detail,
+      ...(requestId ? { requestId } : {})
+    });
+}
+
 // ---------------- REST API ENDPOINTS ----------------
 
 // --- Recent Phrases History (private to the logged-in patient) ---
@@ -576,13 +609,9 @@ app.post("/api/auth/register", authRateLimiter, (req, res) => {
     }
 
     // Password strength check
-    if (password.length < 8) {
-      return res.status(400).json({ error: "Password must be at least 8 characters long." });
-    }
-    const hasLetter = /[a-zA-Z]/.test(password);
-    const hasNumber = /[0-9]/.test(password);
-    if (!hasLetter || !hasNumber) {
-      return res.status(400).json({ error: "Password must contain at least one letter and one number." });
+    const strengthError = validatePasswordStrength(String(password));
+    if (strengthError) {
+      return res.status(400).json({ error: strengthError });
     }
 
     // Check duplicate email
@@ -621,12 +650,14 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
 
     const patient = getPatientByEmail(email) as any;
     if (!patient) {
+      auditLog("LOGIN_FAILED", { reason: "unknown_account", requestId: (req as any).requestId });
       return res.status(401).json({ error: "Invalid credentials. Incorrect email or password." });
     }
 
     // Secure verification
     const isCorrect = verifyPassword(password, patient.password);
     if (!isCorrect) {
+      auditLog("LOGIN_FAILED", { patientId: patient.id, reason: "invalid_password", requestId: (req as any).requestId });
       return res.status(401).json({ error: "Invalid credentials. Incorrect email or password." });
     }
 
@@ -639,6 +670,7 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     createSession(patient.id, token, expiresAt);
+    auditLog("LOGIN_SUCCESS", { patientId: patient.id, requestId: (req as any).requestId });
 
     const { password: _, ...safePatient } = patient;
     return res.json({
@@ -687,6 +719,7 @@ app.post("/api/auth/logout", (req, res) => {
 app.post("/api/auth/logout-all", authenticateToken, (req: any, res) => {
   try {
     deleteAllPatientSessions(Number(req.patient.id));
+    auditLog("LOGOUT_ALL", { patientId: req.patient.id, requestId: req.requestId });
     return res.json({ success: true, message: "All active sessions revoked." });
   } catch (err: any) {
     console.error("Logout-all API error:", err);
@@ -709,6 +742,7 @@ app.post("/api/auth/change-password", authenticateToken, authRateLimiter, (req: 
 
     const patientRecord = getPatientById(Number(req.patient.id));
     if (!patientRecord || !verifyPassword(String(currentPassword), String(patientRecord.password))) {
+      auditLog("PASSWORD_CHANGE_FAILED", { patientId: req.patient.id, requestId: req.requestId });
       return res.status(401).json({ error: "Current password is incorrect." });
     }
 
@@ -719,6 +753,7 @@ app.post("/api/auth/change-password", authenticateToken, authRateLimiter, (req: 
     const newToken = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     createSession(Number(req.patient.id), newToken, expiresAt);
+    auditLog("PASSWORD_CHANGED", { patientId: req.patient.id, requestId: req.requestId });
 
     return res.json({
       success: true,
@@ -1283,17 +1318,16 @@ async function startServer() {
     });
   }
 
-  // Global JSON Error Handler (catches malformed JSON bodies & oversized payloads cleanly)
+  // Global JSON Error Handler (catches malformed JSON bodies & oversized payloads cleanly via RFC 9457)
   app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const requestId = (req as any).requestId;
     if (err?.type === "entity.too.large") {
-      return res.status(413).json({ error: "Request payload exceeds 64kb limit.", requestId });
+      return sendProblem(res, 413, "Payload Too Large", "Request payload exceeds 64kb limit.", req);
     }
     if (err instanceof SyntaxError && "body" in err) {
-      return res.status(400).json({ error: "Malformed JSON request body.", requestId });
+      return sendProblem(res, 400, "Bad Request", "Malformed JSON request body.", req);
     }
-    console.error(`[Error] ${requestId || "-"} Unhandled server error:`, err);
-    return res.status(err?.status || 500).json({ error: "Internal server error.", requestId });
+    console.error(`[Error] ${(req as any).requestId || "-"} Unhandled server error:`, err);
+    return sendProblem(res, err?.status || 500, "Internal Server Error", "Internal server error.", req);
   });
 
   const server = app.listen(PORT, () => {

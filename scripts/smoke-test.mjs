@@ -338,12 +338,27 @@ async function main() {
     });
   }
 
-  // ---------- Logout ----------
-  await check('auth: logout invalidates the session', async () => {
-    const out = await api('POST', '/api/auth/logout', null, userA.token);
-    assert(out.status === 200, `logout HTTP ${out.status}`);
+  // ---------- Account summary, password change & logout ----------
+  await check('auth: GET /api/auth/summary returns activity counts', async () => {
+    const r = await api('GET', '/api/auth/summary', null, userA.token);
+    assert(r.status === 200 && typeof r.data.totalPhrases === 'number' && r.data.byMode, `HTTP ${r.status}`);
+  });
+
+  await check('auth: change-password rejects wrong current password and updates on valid', async () => {
+    const bad = await api('POST', '/api/auth/change-password', { currentPassword: 'WrongPassword1', newPassword: 'ChangedPass1' }, userA.token);
+    assert(bad.status === 401, `expected 401, got ${bad.status}`);
+    const ok = await api('POST', '/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'ChangedPass1' }, userA.token);
+    assert(ok.status === 200 && ok.data.sessionToken, `change-password HTTP ${ok.status}`);
+    const oldMe = await api('GET', '/api/auth/me', null, userA.token);
+    assert(oldMe.status === 401, `old token should be revoked after password change, got ${oldMe.status}`);
+    userA.token = ok.data.sessionToken;
+  });
+
+  await check('auth: logout-all invalidates the session', async () => {
+    const out = await api('POST', '/api/auth/logout-all', null, userA.token);
+    assert(out.status === 200, `logout-all HTTP ${out.status}`);
     const me = await api('GET', '/api/auth/me', null, userA.token);
-    assert(me.status === 401, `token still valid after logout (HTTP ${me.status})`);
+    assert(me.status === 401, `token still valid after logout-all (HTTP ${me.status})`);
   });
 
   // ---------- Summary ----------
