@@ -23,7 +23,9 @@ import {
   getSettings,
   updateSetting,
   getPatientByEmail,
+  getPatientById,
   updatePatientProfile,
+  getPatientActivitySummary,
   createSosAlert,
   acknowledgeSosAlert,
   getRecentSosAlerts,
@@ -33,6 +35,7 @@ import {
   createSession,
   getSession,
   deleteSession,
+  deleteAllPatientSessions,
   createPasswordReset,
   getPasswordReset,
   deletePasswordReset,
@@ -360,6 +363,17 @@ function clampNumber(raw: unknown, fallback: number, min: number, max: number): 
   return Math.min(max, Math.max(min, num));
 }
 
+// Shared password strength validator (min 8 chars, at least one letter and one number)
+function validatePasswordStrength(password: string): string | null {
+  if (password.length < 8) {
+    return "Password must be at least 8 characters long.";
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Password must contain at least one letter and one number.";
+  }
+  return null;
+}
+
 // ---------------- REST API ENDPOINTS ----------------
 
 // --- Recent Phrases History (private to the logged-in patient) ---
@@ -642,6 +656,17 @@ app.get("/api/auth/me", authenticateToken, (req: any, res) => {
   return res.json(req.patient);
 });
 
+// --- Fetch Patient Activity Summary ---
+app.get("/api/auth/summary", authenticateToken, (req: any, res) => {
+  try {
+    const summary = getPatientActivitySummary(Number(req.patient.id));
+    return res.json(summary);
+  } catch (err: any) {
+    console.error("Error fetching patient activity summary:", err);
+    return res.status(500).json({ error: "Failed to fetch activity summary." });
+  }
+});
+
 // --- Logout and Destroy Session ---
 app.post("/api/auth/logout", (req, res) => {
   try {
@@ -655,6 +680,54 @@ app.post("/api/auth/logout", (req, res) => {
   } catch (err: any) {
     console.error("Logout API request error:", err);
     return res.status(500).json({ error: "Logout failed." });
+  }
+});
+
+// --- Logout All Devices ---
+app.post("/api/auth/logout-all", authenticateToken, (req: any, res) => {
+  try {
+    deleteAllPatientSessions(Number(req.patient.id));
+    return res.json({ success: true, message: "All active sessions revoked." });
+  } catch (err: any) {
+    console.error("Logout-all API error:", err);
+    return res.status(500).json({ error: "Failed to revoke sessions." });
+  }
+});
+
+// --- Authenticated Password Change ---
+app.post("/api/auth/change-password", authenticateToken, authRateLimiter, (req: any, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: "Current password and new password are required." });
+    }
+
+    const strengthError = validatePasswordStrength(String(newPassword));
+    if (strengthError) {
+      return res.status(400).json({ error: strengthError });
+    }
+
+    const patientRecord = getPatientById(Number(req.patient.id));
+    if (!patientRecord || !verifyPassword(String(currentPassword), String(patientRecord.password))) {
+      return res.status(401).json({ error: "Current password is incorrect." });
+    }
+
+    const newHash = hashPassword(String(newPassword));
+    updatePatientPassword(Number(req.patient.id), newHash);
+    deleteAllPatientSessions(Number(req.patient.id));
+
+    const newToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    createSession(Number(req.patient.id), newToken, expiresAt);
+
+    return res.json({
+      success: true,
+      message: "Password changed successfully. Other sessions have been revoked.",
+      sessionToken: newToken
+    });
+  } catch (err: any) {
+    console.error("Change password error:", err);
+    return res.status(500).json({ error: "Failed to change password." });
   }
 });
 

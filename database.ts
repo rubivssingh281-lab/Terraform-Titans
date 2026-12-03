@@ -632,6 +632,47 @@ export function updatePatientPassword(id: number, passwordHash: string) {
   return stmt.run(passwordHash, id);
 }
 
+export function getPatientById(id: number) {
+  return db.prepare('SELECT * FROM patients WHERE id = ?').get(id) as Record<string, any> | undefined;
+}
+
+export function deleteAllPatientSessions(patientId: number) {
+  const stmt = db.prepare('DELETE FROM sessions WHERE patient_id = ?');
+  return stmt.run(patientId);
+}
+
+export function getPatientActivitySummary(patientId: number) {
+  const modeRows = db.prepare(`
+    SELECT mode, COUNT(*) as count
+    FROM recent_phrases
+    WHERE patient_id = ?
+    GROUP BY mode
+  `).all(patientId) as { mode: string; count: number | bigint }[];
+
+  const byMode: Record<string, number> = { Blink: 0, Sign: 0, Morse: 0, TTS: 0 };
+  let totalPhrases = 0;
+  for (const row of modeRows) {
+    const count = Number(row.count || 0);
+    byMode[String(row.mode)] = count;
+    totalPhrases += count;
+  }
+
+  const sosRow = db.prepare(`
+    SELECT
+      COUNT(*) as total,
+      SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) as active
+    FROM sos_alerts
+    WHERE patient_id = ?
+  `).get(patientId) as { total?: number | bigint; active?: number | bigint } | undefined;
+
+  return {
+    totalPhrases,
+    byMode,
+    totalSosAlerts: Number(sosRow?.total || 0),
+    activeSosAlerts: Number(sosRow?.active || 0)
+  };
+}
+
 // Support Request Helpers
 export function createSupportRequest(name: string, email: string, message: string) {
   const stmt = db.prepare(`
