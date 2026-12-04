@@ -161,6 +161,8 @@ async function main() {
 
     const ack = await api('PATCH', `/api/emergency/sos/${r.data.id}/acknowledge`, null, contentUser.token);
     assert(ack.status === 200 && ack.data.status === 'ACKNOWLEDGED', `ack HTTP ${ack.status}`);
+    const ackedList = await api('GET', '/api/emergency/sos?status=ACKNOWLEDGED&limit=20');
+    assert(ackedList.status === 200 && ackedList.data.some((a) => a.id === r.data.id), 'acknowledged alert not returned by status filter');
     const missingAck = await api('PATCH', '/api/emergency/sos/999999/acknowledge', null, contentUser.token);
     assert(missingAck.status === 404, `missing ack should 404, got ${missingAck.status}`);
   });
@@ -288,6 +290,8 @@ async function main() {
     assert(saved.status === 201, `save HTTP ${saved.status}`);
     const list = await api('GET', '/api/phrases', null, userA.token);
     assert(list.status === 200 && list.data.some((p) => p.text === text), 'saved phrase not in own history');
+    const filtered = await api('GET', `/api/phrases?mode=TTS&q=${encodeURIComponent('Smoke A phrase')}`, null, userA.token);
+    assert(filtered.status === 200 && filtered.data.some((p) => p.text === text), 'filtered phrase query missed saved phrase');
   });
 
   await check('phrases: rapid saves do not collide', async () => {

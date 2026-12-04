@@ -511,17 +511,30 @@ export function acknowledgeSosAlert(id: number) {
   return db.prepare('SELECT * FROM sos_alerts WHERE id = ?').get(id);
 }
 
-export function getRecentSosAlerts(patientId: number | null = null, limit = 10) {
-  const patientFilter = patientId === null ? "" : "WHERE s.patient_id = ?";
+export function getRecentSosAlerts(patientId: number | null = null, limit = 10, status?: string) {
+  const conditions: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (patientId !== null) {
+    conditions.push("s.patient_id = ?");
+    params.push(patientId);
+  }
+  if (status) {
+    conditions.push("UPPER(s.status) = UPPER(?)");
+    params.push(status);
+  }
+  params.push(limit);
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const query = db.prepare(`
     SELECT s.*, p.name as patient_name, p.caregiver_name, p.caregiver_phone, p.emergency_email
     FROM sos_alerts s
     LEFT JOIN patients p ON s.patient_id = p.id
-    ${patientFilter}
+    ${whereClause}
     ORDER BY s.timestamp DESC
     LIMIT ?
   `);
-  return patientId === null ? query.all(limit) : query.all(patientId, limit);
+  return query.all(...params);
 }
 
 // User Registration

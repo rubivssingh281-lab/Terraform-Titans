@@ -173,7 +173,9 @@ app.get("/api/health", (_req, res) => {
     status: dbOk ? "ok" : "degraded",
     service: "echolytix",
     database: dbOk ? "connected" : "disconnected",
-    uptimeSeconds: Math.floor(process.uptime())
+    uptimeSeconds: Math.floor(process.uptime()),
+    memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+    activeRemoteSessions: remoteSessions.size
   };
   return res.status(dbOk ? 200 : 503).json(payload);
 });
@@ -1059,7 +1061,9 @@ app.patch("/api/emergency/sos/:id/acknowledge", authenticateToken, (req, res) =>
 app.get("/api/emergency/sos", (req, res) => {
   try {
     const limit = parsePositiveLimit(req.query.limit, 10, 50);
-    const alerts = getRecentSosAlerts(null, limit);
+    const rawStatus = typeof req.query.status === "string" ? sanitizeText(req.query.status, 20).toUpperCase() : "";
+    const statusFilter = rawStatus === "ACTIVE" || rawStatus === "ACKNOWLEDGED" ? rawStatus : undefined;
+    const alerts = getRecentSosAlerts(null, limit, statusFilter);
     return res.json(alerts);
   } catch (err: any) {
     console.error("Error fetching SOS logs:", err);
