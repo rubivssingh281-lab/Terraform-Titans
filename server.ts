@@ -34,6 +34,7 @@ import {
   createPatient,
   createSession,
   getSession,
+  refreshSession,
   deleteSession,
   deleteAllPatientSessions,
   createPasswordReset,
@@ -193,9 +194,16 @@ const authenticateToken = (req: any, res: any, next: any) => {
     }
 
     const expiresAt = new Date(session.expires_at);
-    if (expiresAt < new Date()) {
+    const nowMs = Date.now();
+    if (expiresAt.getTime() < nowMs) {
       deleteSession(token);
       return res.status(401).json({ error: "Session has expired. Please log in again." });
+    }
+
+    // Sliding-window session renewal: extend active sessions with < 6h remaining
+    if (expiresAt.getTime() - nowMs < 6 * 60 * 60 * 1000) {
+      const renewedExpiresAt = new Date(nowMs + 24 * 60 * 60 * 1000).toISOString();
+      refreshSession(token, renewedExpiresAt);
     }
 
     // Attach patient data (without password) to the request object
@@ -413,7 +421,9 @@ function sendProblem(
 app.get("/api/phrases", authenticateToken, (req: any, res) => {
   try {
     const limit = parsePositiveLimit(req.query.limit, 20, 100);
-    const phrases = getRecentPhrases(req.patient.id, limit);
+    const modeFilter = typeof req.query.mode === "string" ? sanitizeText(req.query.mode, 30) : undefined;
+    const searchFilter = typeof req.query.q === "string" ? sanitizeText(req.query.q, 100) : undefined;
+    const phrases = getRecentPhrases(req.patient.id, limit, modeFilter || undefined, searchFilter || undefined);
     return res.json(phrases);
   } catch (err: any) {
     console.error("Error fetching phrases:", err);

@@ -370,14 +370,28 @@ function formatRelativeTime(createdAt: string | null | undefined): string {
   return plural(Math.floor(seconds / 86400), 'day');
 }
 
-export function getRecentPhrases(patientId: number, limit = 20) {
+export function getRecentPhrases(patientId: number, limit = 20, mode?: string, search?: string) {
+  const conditions = ['patient_id = ?'];
+  const params: (string | number)[] = [patientId];
+
+  if (mode) {
+    conditions.push('LOWER(mode) = LOWER(?)');
+    params.push(mode);
+  }
+  if (search) {
+    const escaped = search.replace(/[%_\\]/g, '\\$&');
+    conditions.push("LOWER(text) LIKE LOWER(?) ESCAPE '\\'");
+    params.push(`%${escaped}%`);
+  }
+  params.push(limit);
+
   const stmt = db.prepare(`
     SELECT id, text, mode, created_at FROM recent_phrases
-    WHERE patient_id = ?
+    WHERE ${conditions.join(' AND ')}
     ORDER BY created_at DESC, rowid DESC
     LIMIT ?
   `);
-  const rows = stmt.all(patientId, limit) as { id: string; text: string; mode: string; created_at: string }[];
+  const rows = stmt.all(...params) as { id: string; text: string; mode: string; created_at: string }[];
   return rows.map(({ created_at, ...row }) => ({ ...row, timestamp: formatRelativeTime(created_at) }));
 }
 
@@ -575,6 +589,12 @@ export function deleteSession(token: string) {
   const tokenHash = hashSessionToken(token);
   const stmt = db.prepare('DELETE FROM sessions WHERE token = ? OR token = ?');
   return stmt.run(tokenHash, token);
+}
+
+export function refreshSession(token: string, newExpiresAt: string) {
+  const tokenHash = hashSessionToken(token);
+  const stmt = db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ? OR token = ?');
+  return stmt.run(newExpiresAt, tokenHash, token);
 }
 
 export function purgeExpiredSessions() {
