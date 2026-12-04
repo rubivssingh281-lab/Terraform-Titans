@@ -339,6 +339,24 @@ const remoteCreateRateLimiter = createRateLimiter({
   prefix: "remote"
 });
 
+// Per-Account Brute-Force Lockout & OTP Attempt Guard
+const MAX_LOGIN_FAILURES = 8;
+const ACCOUNT_LOCKOUT_MS = 5 * 60 * 1000;
+const failedLoginAttempts = new Map<string, { count: number; lockedUntil: number }>();
+
+const MAX_OTP_ATTEMPTS = 5;
+const otpAttempts = new Map<string, number>();
+
+const lockoutCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [emailKey, state] of failedLoginAttempts.entries()) {
+    if (state.lockedUntil > 0 && state.lockedUntil < now) {
+      failedLoginAttempts.delete(emailKey);
+    }
+  }
+}, 10 * 60 * 1000);
+if (lockoutCleanupTimer.unref) lockoutCleanupTimer.unref();
+
 // --- Input Sanitization & XSS Mitigation Utility ---
 function sanitizeText(input: unknown, maxLength = 500): string {
   if (typeof input !== "string") return "";
@@ -658,8 +676,29 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
       return res.status(400).json({ error: "Email and password are required." });
     }
 
+    const emailKey = String(email).trim().toLowerCase();
+    const lockState = failedLoginAttempts.get(emailKey);
+    if (lockState && lockState.lockedUntil > Date.now()) {
+      const retrySec = Math.max(1, Math.ceil((lockState.lockedUntil - Date.now()) / 1000));
+      res.setHeader("Retry-After", retrySec.toString());
+      return res.status(429).json({
+        error: "Account temporarily locked due to too many failed login attempts. Please try again later."
+      });
+    }
+
+    const recordLoginFailure = () => {
+      const prev = failedLoginAttempts.get(emailKey) || { count: 0, lockedUntil: 0 };
+      const nextCount = prev.count + 1;
+      const lockedUntil = nextCount >= MAX_LOGIN_FAILURES ? Date.now() + ACCOUNT_LOCKOUT_MS : 0;
+      failedLoginAttempts.set(emailKey, { count: nextCount, lockedUntil });
+      if (lockedUntil > 0) {
+        auditLog("ACCOUNT_LOCKED", { emailKey, attempts: nextCount, requestId: (req as any).requestId });
+      }
+    };
+
     const patient = getPatientByEmail(email) as any;
     if (!patient) {
+      recordLoginFailure();
       auditLog("LOGIN_FAILED", { reason: "unknown_account", requestId: (req as any).requestId });
       return res.status(401).json({ error: "Invalid credentials. Incorrect email or password." });
     }
@@ -667,9 +706,12 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
     // Secure verification
     const isCorrect = verifyPassword(password, patient.password);
     if (!isCorrect) {
+      recordLoginFailure();
       auditLog("LOGIN_FAILED", { patientId: patient.id, reason: "invalid_password", requestId: (req as any).requestId });
       return res.status(401).json({ error: "Invalid credentials. Incorrect email or password." });
     }
+
+    failedLoginAttempts.delete(emailKey);
 
     // Transparently upgrade legacy password hashes to PBKDF2-HMAC-SHA512
     if (!String(patient.password).startsWith("pbkdf2$")) {
@@ -793,6 +835,7 @@ app.post("/api/auth/forgot-password", otpRateLimiter, (req, res) => {
     const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins expiry
     createPasswordReset(email, otp, expiresAt);
+    otpAttempts.delete(String(email).trim().toLowerCase());
 
     // Conspicuously log the OTP in server console
     console.log("\n✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️");
@@ -825,25 +868,31 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
       return res.status(400).json({ error: "Email, OTP verification code, and new password are required." });
     }
 
+    const emailKey = String(email).trim().toLowerCase();
     const reset = getPasswordReset(email) as any;
     if (!reset || !safeEqualString(String(reset.token), String(otp))) {
+      const attempts = (otpAttempts.get(emailKey) || 0) + 1;
+      if (attempts >= MAX_OTP_ATTEMPTS && reset) {
+        deletePasswordReset(email);
+        otpAttempts.delete(emailKey);
+        auditLog("OTP_INVALIDATED_MAX_ATTEMPTS", { emailKey, requestId: (req as any).requestId });
+        return res.status(400).json({ error: "Too many invalid OTP attempts. Please request a new recovery code." });
+      }
+      otpAttempts.set(emailKey, attempts);
       return res.status(400).json({ error: "Invalid OTP code. Please double check and try again." });
     }
 
     // Check expiry
     if (new Date(reset.expires_at) < new Date()) {
       deletePasswordReset(email);
+      otpAttempts.delete(emailKey);
       return res.status(400).json({ error: "OTP verification code has expired. Please request a new code." });
     }
 
     // Password validation check
-    if (newPassword.length < 8) {
-      return res.status(400).json({ error: "New password must be at least 8 characters long." });
-    }
-    const hasLetter = /[a-zA-Z]/.test(newPassword);
-    const hasNumber = /[0-9]/.test(newPassword);
-    if (!hasLetter || !hasNumber) {
-      return res.status(400).json({ error: "New password must contain at least one letter and one number." });
+    const strengthError = validatePasswordStrength(String(newPassword));
+    if (strengthError) {
+      return res.status(400).json({ error: strengthError });
     }
 
     const patient = getPatientByEmail(email) as any;
@@ -854,6 +903,8 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
     // Hash password, clear OTP, and revoke active sessions atomically
     const hash = hashPassword(newPassword);
     completePasswordResetTransaction(patient.id, email, hash);
+    otpAttempts.delete(emailKey);
+    failedLoginAttempts.delete(emailKey);
 
     return res.json({ success: true, message: "Password updated successfully. You can now log in." });
   } catch (err: any) {
