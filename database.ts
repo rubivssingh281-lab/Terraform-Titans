@@ -402,6 +402,24 @@ export function addRecentPhrase(patientId: number, text: string, mode: string) {
   return { id, text, mode, timestamp: 'Just now' };
 }
 
+export function addRecentPhrasesBatch(patientId: number, items: { text: string; mode: string }[]) {
+  const inserted: { id: string; text: string; mode: string; timestamp: string }[] = [];
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const stmt = db.prepare('INSERT INTO recent_phrases (id, patient_id, text, mode, timestamp) VALUES (?, ?, ?, ?, ?)');
+    for (const item of items) {
+      const id = crypto.randomUUID();
+      stmt.run(id, patientId, item.text, item.mode, '');
+      inserted.push({ id, text: item.text, mode: item.mode, timestamp: 'Just now' });
+    }
+    db.exec('COMMIT');
+    return inserted;
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw err;
+  }
+}
+
 export function deleteRecentPhrase(patientId: number, id: string) {
   const stmt = db.prepare('DELETE FROM recent_phrases WHERE id = ? AND patient_id = ?');
   return stmt.run(id, patientId);

@@ -167,6 +167,23 @@ async function main() {
     assert(missingAck.status === 404, `missing ack should 404, got ${missingAck.status}`);
   });
 
+  await check('POST /api/emergency/sos deduplicates via Idempotency-Key', async () => {
+    const idemKey = `idem_${unique()}`;
+    const res1 = await fetch(BASE + '/api/emergency/sos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      body: JSON.stringify({ message: 'Idempotent SOS', latitude: 0, longitude: 0 }),
+    });
+    const data1 = await res1.json();
+    const res2 = await fetch(BASE + '/api/emergency/sos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+      body: JSON.stringify({ message: 'Idempotent SOS', latitude: 0, longitude: 0 }),
+    });
+    const data2 = await res2.json();
+    assert(res1.status === 201 && res2.status === 200 && data1.id === data2.id, 'idempotent SOS replay should return same alert ID');
+  });
+
   await check('POST /api/emergency/sos rejects out-of-bounds coordinates', async () => {
     const r = await api('POST', '/api/emergency/sos', { message: 'Bad coords', latitude: 999, longitude: 0 });
     assert(r.status === 400, `expected 400, got ${r.status}`);
@@ -292,6 +309,11 @@ async function main() {
     assert(list.status === 200 && list.data.some((p) => p.text === text), 'saved phrase not in own history');
     const filtered = await api('GET', `/api/phrases?mode=TTS&q=${encodeURIComponent('Smoke A phrase')}`, null, userA.token);
     assert(filtered.status === 200 && filtered.data.some((p) => p.text === text), 'filtered phrase query missed saved phrase');
+    const batch = await api('POST', '/api/phrases/batch', { phrases: [{ text: '=SUM(1,2)', mode: 'TTS' }, { text: 'Batch ok', mode: 'Blink' }] }, userA.token);
+    assert(batch.status === 201 && batch.data.count === 2, `batch HTTP ${batch.status}`);
+    const csvRes = await fetch(BASE + '/api/phrases/export?format=csv', { headers: { Authorization: `Bearer ${userA.token}` } });
+    const csvBody = await csvRes.text();
+    assert(csvRes.status === 200 && csvBody.includes("'=SUM(1,2)"), 'CSV export should neutralize formula injection');
   });
 
   await check('phrases: rapid saves do not collide', async () => {
@@ -363,6 +385,16 @@ async function main() {
     assert(out.status === 200, `logout-all HTTP ${out.status}`);
     const me = await api('GET', '/api/auth/me', null, userA.token);
     assert(me.status === 401, `token still valid after logout-all (HTTP ${me.status})`);
+  });
+
+  await check('auth: DELETE /api/auth/account deletes user and cascades sessions', async () => {
+    const delUser = await registerAndLogin('delete_me');
+    const bad = await api('DELETE', '/api/auth/account', { password: 'WrongPassword1' }, delUser.token);
+    assert(bad.status === 401, `expected 401 for wrong password, got ${bad.status}`);
+    const ok = await api('DELETE', '/api/auth/account', { password: PASSWORD }, delUser.token);
+    assert(ok.status === 200 && ok.data.success === true, `delete account HTTP ${ok.status}`);
+    const me = await api('GET', '/api/auth/me', null, delUser.token);
+    assert(me.status === 401, `deleted account token should 401, got ${me.status}`);
   });
 
   // ---------- Summary ----------

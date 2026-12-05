@@ -10,6 +10,7 @@ import {
   initDatabase,
   getRecentPhrases,
   addRecentPhrase,
+  addRecentPhrasesBatch,
   deleteRecentPhrase,
   clearRecentPhrases,
   getQuickPhrases,
@@ -528,6 +529,29 @@ app.post("/api/phrases", authenticateToken, (req: any, res) => {
   } catch (err: any) {
     console.error("Error adding phrase:", err);
     return res.status(500).json({ error: "Failed to add phrase" });
+  }
+});
+
+app.post("/api/phrases/batch", authenticateToken, (req: any, res) => {
+  try {
+    const items = req.body?.phrases;
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return res.status(400).json({ error: "Provide between 1 and 50 phrases to sync." });
+    }
+    const cleanItems: { text: string; mode: string }[] = [];
+    for (const item of items) {
+      const cleanText = sanitizeText(item?.text, 500);
+      const cleanMode = sanitizeText(item?.mode, 50);
+      if (!cleanText || !cleanMode) {
+        return res.status(400).json({ error: "Each phrase requires valid non-empty text and mode." });
+      }
+      cleanItems.push({ text: cleanText, mode: cleanMode });
+    }
+    const inserted = addRecentPhrasesBatch(req.patient.id, cleanItems);
+    return res.status(201).json({ count: inserted.length, phrases: inserted });
+  } catch (err: any) {
+    console.error("Error batch-syncing phrases:", err);
+    return res.status(500).json({ error: "Failed to batch-sync phrases" });
   }
 });
 
