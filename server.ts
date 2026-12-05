@@ -146,7 +146,7 @@ app.use((req, res, next) => {
 
   res.header("Access-Control-Allow-Credentials", "true");
   res.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS, POST, PUT, PATCH, DELETE");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Request-Id");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Request-Id, Idempotency-Key");
   res.header("Access-Control-Expose-Headers", "X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After");
 
   if (!origin) {
@@ -467,6 +467,7 @@ function createTtlCache(ttlMs = 60_000) {
 }
 
 const publicDataCache = createTtlCache(60_000);
+const sosIdempotencyCache = createTtlCache(5 * 60_000);
 
 // --- Recent Phrases History (private to the logged-in patient) ---
 app.get("/api/phrases/export", authenticateToken, (req: any, res) => {
@@ -1116,6 +1117,18 @@ app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => 
       ? Number(req.patient.id)
       : (patientId && Number.isFinite(Number(patientId)) ? Number(patientId) : null);
 
+    const rawIdemKey = typeof req.headers["idempotency-key"] === "string"
+      ? sanitizeText(req.headers["idempotency-key"], 128)
+      : "";
+    const idemCacheKey = rawIdemKey ? `sos:${resolvedPatientId ?? "anon"}:${rawIdemKey}` : "";
+    if (idemCacheKey) {
+      const cached = sosIdempotencyCache.get(idemCacheKey);
+      if (cached) {
+        res.setHeader("Idempotent-Replayed", "true");
+        return res.status(200).json(cached);
+      }
+    }
+
     const lat = latitude !== undefined && latitude !== null ? Number(latitude) : 0;
     const lng = longitude !== undefined && longitude !== null ? Number(longitude) : 0;
 
@@ -1142,6 +1155,11 @@ app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => 
       lat,
       lng
     );
+
+    if (idemCacheKey) {
+      sosIdempotencyCache.set(idemCacheKey, result);
+    }
+    auditLog("SOS_CREATED", { alertId: result.id, patientId: resolvedPatientId, requestId: req.requestId });
 
     return res.status(201).json(result);
   } catch (err: any) {
@@ -1307,6 +1325,14 @@ app.get("/api/remote/session/stream", (req, res) => {
   res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
 
+  // Replace any stale SSE receiver stream on this pairing code cleanly
+  if (session.laptopRes && session.laptopRes !== res) {
+    try {
+      session.laptopRes.end();
+    } catch {
+      // Ignore closed stream errors
+    }
+  }
   session.laptopRes = res;
 
   // Send current connection status
@@ -1320,6 +1346,7 @@ app.get("/api/remote/session/stream", (req, res) => {
       clearInterval(pingInterval);
     }
   }, 20000);
+  if (pingInterval.unref) pingInterval.unref();
 
   req.on("close", () => {
     clearInterval(pingInterval);
