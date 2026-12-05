@@ -444,6 +444,30 @@ function escapeCsvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+// Lightweight TTL In-Memory Cache for read-heavy public endpoints
+function createTtlCache(ttlMs = 60_000) {
+  const store = new Map<string, { value: unknown; expiresAt: number }>();
+  return {
+    get<T>(key: string): T | undefined {
+      const entry = store.get(key);
+      if (!entry) return undefined;
+      if (Date.now() > entry.expiresAt) {
+        store.delete(key);
+        return undefined;
+      }
+      return entry.value as T;
+    },
+    set(key: string, value: unknown): void {
+      store.set(key, { value, expiresAt: Date.now() + ttlMs });
+    },
+    invalidate(key: string): void {
+      store.delete(key);
+    }
+  };
+}
+
+const publicDataCache = createTtlCache(60_000);
+
 // --- Recent Phrases History (private to the logged-in patient) ---
 app.get("/api/phrases/export", authenticateToken, (req: any, res) => {
   try {
@@ -530,7 +554,14 @@ app.delete("/api/phrases", authenticateToken, (req: any, res) => {
 // --- Quick Morse & Assistive Phrases ---
 app.get("/api/quick-phrases", (req, res) => {
   try {
+    const cached = publicDataCache.get("quick-phrases");
+    if (cached) {
+      res.setHeader("X-Cache", "HIT");
+      return res.json(cached);
+    }
     const phrases = getQuickPhrases();
+    publicDataCache.set("quick-phrases", phrases);
+    res.setHeader("X-Cache", "MISS");
     return res.json(phrases);
   } catch (err: any) {
     console.error("Error fetching quick phrases:", err);
@@ -548,6 +579,7 @@ app.post("/api/quick-phrases", authenticateToken, (req, res) => {
     const cleanMorse = sanitizeText(morse, 100);
     const cleanCategory = category ? sanitizeText(category, 50) : undefined;
     const newQuick = addQuickPhrase(cleanLabel, cleanMorse, cleanCategory);
+    publicDataCache.invalidate("quick-phrases");
     return res.status(201).json(newQuick);
   } catch (err: any) {
     console.error("Error adding quick phrase:", err);
@@ -559,6 +591,7 @@ app.delete("/api/quick-phrases/:id", authenticateToken, (req, res) => {
   try {
     const { id } = req.params;
     deleteQuickPhrase(id);
+    publicDataCache.invalidate("quick-phrases");
     return res.json({ success: true, message: `Quick phrase ${id} deleted` });
   } catch (err: any) {
     console.error("Error deleting quick phrase:", err);
@@ -569,7 +602,14 @@ app.delete("/api/quick-phrases/:id", authenticateToken, (req, res) => {
 // --- TTS Categories & Phrases ---
 app.get("/api/categories", (req, res) => {
   try {
+    const cached = publicDataCache.get("categories");
+    if (cached) {
+      res.setHeader("X-Cache", "HIT");
+      return res.json(cached);
+    }
     const categories = getCategoriesWithPhrases();
+    publicDataCache.set("categories", categories);
+    res.setHeader("X-Cache", "MISS");
     return res.json(categories);
   } catch (err: any) {
     console.error("Error fetching categories:", err);
@@ -591,6 +631,7 @@ app.post("/api/categories", authenticateToken, (req, res) => {
       return res.status(409).json({ error: "Category already exists" });
     }
     const newCat = addCategory(cleanName);
+    publicDataCache.invalidate("categories");
     return res.status(201).json(newCat);
   } catch (err: any) {
     console.error("Error adding category:", err);
@@ -613,6 +654,7 @@ app.post("/api/categories/:id/phrases", authenticateToken, (req, res) => {
       return res.status(404).json({ error: "Category not found" });
     }
     const result = addPhraseToCategory(categoryId, cleanText);
+    publicDataCache.invalidate("categories");
     return res.status(201).json(result);
   } catch (err: any) {
     console.error("Error adding phrase to category:", err);
@@ -623,7 +665,14 @@ app.post("/api/categories/:id/phrases", authenticateToken, (req, res) => {
 // --- User Settings ---
 app.get("/api/settings", (req, res) => {
   try {
+    const cached = publicDataCache.get("settings");
+    if (cached) {
+      res.setHeader("X-Cache", "HIT");
+      return res.json(cached);
+    }
     const settings = getSettings();
+    publicDataCache.set("settings", settings);
+    res.setHeader("X-Cache", "MISS");
     return res.json(settings);
   } catch (err: any) {
     console.error("Error fetching settings:", err);
@@ -643,6 +692,7 @@ app.put("/api/settings", authenticateToken, (req, res) => {
       return res.status(400).json({ error: "Valid setting key is required" });
     }
     const updated = updateSetting(cleanKey, cleanValue);
+    publicDataCache.invalidate("settings");
     return res.json(updated);
   } catch (err: any) {
     console.error("Error updating setting:", err);
