@@ -350,7 +350,7 @@ export function updatePatientProfile(
     WHERE id = ?
   `);
   stmt.run(name, age, medicalId, caregiverName, caregiverPhone, emergencyEmail, ttsSpeed, blinkThreshold, commitDelay, id);
-  
+
   // Return the updated row
   const getStmt = db.prepare('SELECT * FROM patients WHERE id = ?');
   return getStmt.get(id);
@@ -564,7 +564,7 @@ export function createPatient(
     caregiverPhone || null,
     emergencyEmail || null
   );
-  
+
   // Return the newly created patient record (excluding password field)
   const getStmt = db.prepare('SELECT id, email, name, age, medical_id, caregiver_name, caregiver_phone, emergency_email, tts_speed, blink_threshold, commit_delay FROM patients WHERE id = ?');
   return getStmt.get(Number(info.lastInsertRowid));
@@ -672,6 +672,11 @@ export function getPatientById(id: number) {
 export function deleteAllPatientSessions(patientId: number) {
   const stmt = db.prepare('DELETE FROM sessions WHERE patient_id = ?');
   return stmt.run(patientId);
+}
+
+export function deletePatientAccount(patientId: number): boolean {
+  const info = db.prepare('DELETE FROM patients WHERE id = ?').run(patientId);
+  return Number(info.changes) > 0;
 }
 
 export function getPatientActivitySummary(patientId: number) {

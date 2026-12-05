@@ -32,6 +32,7 @@ import {
   verifyPassword,
   hashPassword,
   createPatient,
+  deletePatientAccount,
   createSession,
   getSession,
   refreshSession,
@@ -437,7 +438,42 @@ function sendProblem(
 
 // ---------------- REST API ENDPOINTS ----------------
 
+// Escape CSV cell and neutralize spreadsheet formula injection (=, +, -, @)
+function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 // --- Recent Phrases History (private to the logged-in patient) ---
+app.get("/api/phrases/export", authenticateToken, (req: any, res) => {
+  try {
+    const format = req.query.format === "csv" ? "csv" : "json";
+    const phrases = getRecentPhrases(req.patient.id, 1000) as {
+      id: string;
+      text: string;
+      mode: string;
+      timestamp: string;
+    }[];
+
+    if (format === "csv") {
+      const header = "id,mode,text,timestamp";
+      const rows = phrases.map((p) =>
+        [escapeCsvCell(p.id), escapeCsvCell(p.mode), escapeCsvCell(p.text), escapeCsvCell(p.timestamp)].join(",")
+      );
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="echolytix-phrases.csv"');
+      return res.status(200).send([header, ...rows].join("\n"));
+    }
+
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="echolytix-phrases.json"');
+    return res.status(200).json({ exportedAt: new Date().toISOString(), count: phrases.length, phrases });
+  } catch (err: any) {
+    console.error("Error exporting phrases:", err);
+    return res.status(500).json({ error: "Failed to export phrases" });
+  }
+});
+
 app.get("/api/phrases", authenticateToken, (req: any, res) => {
   try {
     const limit = parsePositiveLimit(req.query.limit, 20, 100);
@@ -778,6 +814,29 @@ app.post("/api/auth/logout-all", authenticateToken, (req: any, res) => {
   } catch (err: any) {
     console.error("Logout-all API error:", err);
     return res.status(500).json({ error: "Failed to revoke sessions." });
+  }
+});
+
+// --- Delete Patient Account (Right to Erasure) ---
+app.delete("/api/auth/account", authenticateToken, authRateLimiter, (req: any, res) => {
+  try {
+    const password = req.body?.password;
+    if (!password) {
+      return res.status(400).json({ error: "Current password is required to delete your account." });
+    }
+    const patientRecord = getPatientById(Number(req.patient.id));
+    if (!patientRecord || !verifyPassword(String(password), String(patientRecord.password))) {
+      return res.status(401).json({ error: "Current password is incorrect." });
+    }
+    const deleted = deletePatientAccount(Number(req.patient.id));
+    if (!deleted) {
+      return res.status(404).json({ error: "Patient account not found." });
+    }
+    auditLog("ACCOUNT_DELETED", { patientId: req.patient.id, requestId: req.requestId });
+    return res.json({ success: true, message: "Patient account and associated data deleted." });
+  } catch (err: any) {
+    console.error("Delete account error:", err);
+    return res.status(500).json({ error: "Failed to delete account." });
   }
 });
 
