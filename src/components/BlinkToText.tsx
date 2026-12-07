@@ -11,6 +11,7 @@ import {
 } from '../utils/blink';
 import { predictBlink } from '../utils/blink-model';
 import { requestCameraStream } from '../utils/camera';
+import { createBlinkEpisodeState, updateBlinkEpisode } from '../utils/blink-episodes';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -65,9 +66,6 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
   // (e.g. monolid / thin) eyes alike — no fixed absolute threshold.
   const leftBaselineRef = useRef<number>(0);
   const rightBaselineRef = useRef<number>(0);
-  // Wink episode start time for sustained-wink (backspace) detection.
-  const winkStartRef = useRef<number>(0);
-
   // Adjustable Commit Speed (Delay)
   const [commitDelay, setCommitDelay] = useState<number>(() => {
     const saved = localStorage.getItem('profile_commit_delay');
@@ -80,8 +78,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
   const landmarkerRef = useRef<any>(null);
   const handleLandmarkerResultsRef = useRef<(results: any) => void>(() => undefined);
 
-  const wasClosedRef = useRef<boolean>(false);
-  const blinkStartRef = useRef<number>(0);
+  const blinkEpisodeRef = useRef(createBlinkEpisodeState());
   const lastBlinkTimeRef = useRef<number>(0);
 
   // Dynamic ES Module importer with local and remote fallbacks
@@ -576,8 +573,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         rightEarBufferRef.current = [];
         leftBaselineRef.current = 0;
         rightBaselineRef.current = 0;
-        wasClosedRef.current = false;
-        winkStartRef.current = 0;
+        blinkEpisodeRef.current = createBlinkEpisodeState();
         return;
       }
 
@@ -612,47 +608,22 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       );
       setConfidence(parseFloat((prediction.confidence * 100).toFixed(1)));
 
-      const bothClosed = leftClosed && rightClosed;
-      const oneClosed = leftClosed !== rightClosed; // exclusive-or: exactly one eye
+
 
       setPredictedState(prediction.state);
       setBlinkProbabilities(prediction.probabilities);
 
       const now = performance.now();
 
-      // --- Blink state machine ---
-      // A blink is a full both-eyes-closed episode. Its duration decides dot vs
-      // dash. A wink is one eye held closed while the other stays open, which
-      // fires a backspace — and, crucially, never emits a Morse symbol.
-      const endBlinkEpisode = () => {
-        if (!wasClosedRef.current) return;
-        wasClosedRef.current = false;
-        const duration = now - blinkStartRef.current;
-        if (duration >= 120 && duration < 2000 && isTracking) {
-          handleBlinkInput(duration < 400 ? '.' : '-');
-        }
-      };
-
-      if (bothClosed) {
-        if (!wasClosedRef.current) {
-          wasClosedRef.current = true;
-          blinkStartRef.current = now;
-        }
-        winkStartRef.current = 0; // both eyes closed is not a wink
-      } else if (oneClosed) {
-        // If we were mid-blink, the blink just ended (one eye reopened first).
-        endBlinkEpisode();
-        // Sustained wink → backspace (edge-triggered with its own cooldown).
-        if (!winkStartRef.current) winkStartRef.current = now;
-        if (now - winkStartRef.current > 300 && isTracking) {
-          handleWinkInput();
-          winkStartRef.current = now + 100000; // block re-fire until eye reopens
-        }
-      } else {
-        // Both eyes open.
-        endBlinkEpisode();
-        winkStartRef.current = 0;
-      }
+      const frameResult = updateBlinkEpisode(blinkEpisodeRef.current, {
+        leftClosed,
+        rightClosed,
+        isTracking,
+        now,
+      });
+      blinkEpisodeRef.current = frameResult.state;
+      if (frameResult.symbol) handleBlinkInput(frameResult.symbol);
+      if (frameResult.wink) handleWinkInput();
     } else {
       setConfidence(0);
       setPredictedState('OPEN');
@@ -664,8 +635,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       rightEarBufferRef.current = [];
       leftBaselineRef.current = 0;
       rightBaselineRef.current = 0;
-      wasClosedRef.current = false;
-      winkStartRef.current = 0;
+      blinkEpisodeRef.current = createBlinkEpisodeState();
     }
   };
 

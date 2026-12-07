@@ -9,6 +9,10 @@ import {
 } from '../src/utils/blink.ts';
 import { predictBlink } from '../src/utils/blink-model.ts';
 import { requestCameraStream } from '../src/utils/camera.ts';
+import {
+  createBlinkEpisodeState,
+  updateBlinkEpisode,
+} from '../src/utils/blink-episodes.ts';
 
 function makeLandmarks(): EyeLandmark[] {
   const landmarks: EyeLandmark[] = Array.from({ length: 387 }, () => ({ x: 0, y: 0 }));
@@ -119,4 +123,84 @@ test('camera request surfaces the final permission or device error', async () =>
     failure,
   );
   assert.equal(attempts, 3);
+});
+
+test('blink episode duration distinguishes dots, dashes, and ignored long closures', () => {
+  const cases = [
+    { duration: 119, expected: undefined },
+    { duration: 120, expected: '.' },
+    { duration: 399, expected: '.' },
+    { duration: 400, expected: '-' },
+    { duration: 1999, expected: '-' },
+    { duration: 2000, expected: undefined },
+  ] as const;
+
+  for (const { duration, expected } of cases) {
+    const closed = updateBlinkEpisode(createBlinkEpisodeState(), {
+      leftClosed: true,
+      rightClosed: true,
+      isTracking: true,
+      now: 1000,
+    });
+    const reopened = updateBlinkEpisode(closed.state, {
+      leftClosed: false,
+      rightClosed: false,
+      isTracking: true,
+      now: 1000 + duration,
+    });
+    assert.equal(reopened.symbol, expected);
+    assert.equal(reopened.wink, false);
+  }
+});
+
+test('sustained winks emit once per closed-eye episode', () => {
+  const firstFrame = updateBlinkEpisode(createBlinkEpisodeState(), {
+    leftClosed: true,
+    rightClosed: false,
+    isTracking: true,
+    now: 1000,
+  });
+  const thresholdFrame = updateBlinkEpisode(firstFrame.state, {
+    leftClosed: true,
+    rightClosed: false,
+    isTracking: true,
+    now: 1300,
+  });
+  assert.equal(thresholdFrame.wink, false);
+
+  const sustainedFrame = updateBlinkEpisode(thresholdFrame.state, {
+    leftClosed: true,
+    rightClosed: false,
+    isTracking: true,
+    now: 1301,
+  });
+  assert.equal(sustainedFrame.wink, true);
+
+  const heldFrame = updateBlinkEpisode(sustainedFrame.state, {
+    leftClosed: true,
+    rightClosed: false,
+    isTracking: true,
+    now: 1600,
+  });
+  assert.equal(heldFrame.wink, false);
+
+  const reopened = updateBlinkEpisode(heldFrame.state, {
+    leftClosed: false,
+    rightClosed: false,
+    isTracking: true,
+    now: 1601,
+  });
+  const nextWink = updateBlinkEpisode(reopened.state, {
+    leftClosed: false,
+    rightClosed: true,
+    isTracking: true,
+    now: 2000,
+  });
+  const nextSustained = updateBlinkEpisode(nextWink.state, {
+    leftClosed: false,
+    rightClosed: true,
+    isTracking: true,
+    now: 2301,
+  });
+  assert.equal(nextSustained.wink, true);
 });
