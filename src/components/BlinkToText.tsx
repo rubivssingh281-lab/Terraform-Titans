@@ -9,6 +9,7 @@ import {
   pushMovingAverage,
   updateAdaptiveBaseline,
 } from '../utils/blink';
+import { predictBlink } from '../utils/blink-model';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -502,75 +503,6 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
     }
   };
 
-  // Custom Neural Network Inference for Blink Tracking
-  const predictBlink = (leftEAR: number, rightEAR: number) => {
-    // Load custom patient threshold (default to 0.18 if not set)
-    const savedThreshold = localStorage.getItem('profile_blink_threshold');
-    const blinkThreshold = savedThreshold ? parseFloat(savedThreshold) : 0.18;
-    
-    // Scale inputs to align the custom threshold with the neural net decision boundary (0.185)
-    const scaleFactor = 0.185 / blinkThreshold;
-    const scaledLeft = leftEAR * scaleFactor;
-    const scaledRight = rightEAR * scaleFactor;
-
-    const x = [scaledLeft, scaledRight];
-
-    // Hidden Layer 1
-    const w1 = blinkModelWeights.w1;
-    const b1 = blinkModelWeights.b1;
-    const h1_a: number[] = [];
-    for (let r = 0; r < w1.length; r++) {
-      let sum = b1[r];
-      for (let c = 0; c < x.length; c++) {
-        sum += w1[r][c] * x[c];
-      }
-      h1_a.push(Math.max(0, sum)); // ReLU
-    }
-
-    // Output Layer
-    const w2 = blinkModelWeights.w2;
-    const b2 = blinkModelWeights.b2;
-    const out_z: number[] = [];
-    for (let r = 0; r < w2.length; r++) {
-      let sum = b2[r];
-      for (let c = 0; c < h1_a.length; c++) {
-        sum += w2[r][c] * h1_a[c];
-      }
-      out_z.push(sum);
-    }
-
-    // Softmax Activation
-    const maxZ = Math.max(...out_z);
-    const exps = out_z.map(z => Math.exp(z - maxZ));
-    const sumExps = exps.reduce((a, b) => a + b, 0);
-    const probabilities = exps.map(e => e / (sumExps || 1e-10));
-
-    // Find predicted class index
-    let maxIdx = -1;
-    let maxProb = -1;
-    for (let i = 0; i < probabilities.length; i++) {
-      if (probabilities[i] > maxProb) {
-        maxProb = probabilities[i];
-        maxIdx = i;
-      }
-    }
-
-    const classes = blinkModelWeights.classes;
-    const predictedStateVal = classes[maxIdx] as 'OPEN' | 'BLINK' | 'WINK';
-
-    // Map classes to probabilities
-    const probsMap: Record<string, number> = {};
-    for (let i = 0; i < classes.length; i++) {
-      probsMap[classes[i]] = probabilities[i];
-    }
-
-    return {
-      state: predictedStateVal,
-      confidence: maxProb,
-      probabilities: probsMap
-    };
-  };
-
   const handleWinkInput = () => {
     const now = Date.now();
     if (now - lastWinkTimeRef.current > 1500) { // 1.5s cooldown
@@ -656,19 +588,18 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       setRightEyeOpen(!rightClosed);
 
       // Run inference purely for the diagnostics overlay display.
-      const prediction = predictBlink(leftEAR, rightEAR);
+      const prediction = predictBlink(
+        leftEAR,
+        rightEAR,
+        localStorage.getItem('profile_blink_threshold'),
+      );
       setConfidence(parseFloat((prediction.confidence * 100).toFixed(1)));
 
       const bothClosed = leftClosed && rightClosed;
       const oneClosed = leftClosed !== rightClosed; // exclusive-or: exactly one eye
 
-      const uiState: 'OPEN' | 'BLINK' | 'WINK' = bothClosed ? 'BLINK' : oneClosed ? 'WINK' : 'OPEN';
-      setPredictedState(uiState);
-      setBlinkProbabilities({
-        OPEN: uiState === 'OPEN' ? 0.98 : 0.01,
-        BLINK: uiState === 'BLINK' ? 0.98 : 0.01,
-        WINK: uiState === 'WINK' ? 0.98 : 0.01,
-      });
+      setPredictedState(prediction.state);
+      setBlinkProbabilities(prediction.probabilities);
 
       const now = performance.now();
 

@@ -7,6 +7,7 @@ import {
   updateAdaptiveBaseline,
   type EyeLandmark,
 } from '../src/utils/blink.ts';
+import { predictBlink } from '../src/utils/blink-model.ts';
 
 function makeLandmarks(): EyeLandmark[] {
   const landmarks: EyeLandmark[] = Array.from({ length: 387 }, () => ({ x: 0, y: 0 }));
@@ -63,4 +64,27 @@ test('eye closure uses hysteresis around the adaptive baseline', () => {
   assert.equal(isEyeClosed(0.22, 0.3, true), false);
   assert.equal(isEyeClosed(0.22, 0.3, false), true);
   assert.equal(isEyeClosed(0.25, 0.3, false), false);
+});
+
+test('blink model reports calibrated predictions and matching probabilities', () => {
+  const examples = [
+    { eyes: [0.3, 0.31], expected: 'OPEN' },
+    { eyes: [0.08, 0.09], expected: 'BLINK' },
+    { eyes: [0.08, 0.3], expected: 'WINK' },
+  ] as const;
+
+  for (const { eyes, expected } of examples) {
+    const prediction = predictBlink(eyes[0], eyes[1], null);
+    assert.equal(prediction.state, expected);
+    assert.equal(prediction.confidence, prediction.probabilities[prediction.state]);
+    assert.ok(Math.abs(Object.values(prediction.probabilities).reduce((sum, value) => sum + value, 0) - 1) < 1e-12);
+  }
+});
+
+test('blink model falls back safely for malformed stored calibration', () => {
+  const defaultPrediction = predictBlink(0.3, 0.31, null);
+  for (const invalidThreshold of ['', 'not-a-number', '-0.2']) {
+    assert.deepEqual(predictBlink(0.3, 0.31, invalidThreshold), defaultPrediction);
+  }
+  assert.throws(() => predictBlink(Number.NaN, 0.3, null), RangeError);
 });
