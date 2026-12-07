@@ -8,6 +8,7 @@ import {
   type EyeLandmark,
 } from '../src/utils/blink.ts';
 import { predictBlink } from '../src/utils/blink-model.ts';
+import { requestCameraStream } from '../src/utils/camera.ts';
 
 function makeLandmarks(): EyeLandmark[] {
   const landmarks: EyeLandmark[] = Array.from({ length: 387 }, () => ({ x: 0, y: 0 }));
@@ -87,4 +88,35 @@ test('blink model falls back safely for malformed stored calibration', () => {
     assert.deepEqual(predictBlink(0.3, 0.31, invalidThreshold), defaultPrediction);
   }
   assert.throws(() => predictBlink(Number.NaN, 0.3, null), RangeError);
+});
+
+test('camera request retries progressively and returns the first successful stream', async () => {
+  const attempts: MediaStreamConstraints[] = [];
+  const retries: number[] = [];
+  const stream = { id: 'camera-stream' };
+  const result = await requestCameraStream(
+    async (constraints) => {
+      attempts.push(constraints);
+      if (attempts.length < 3) throw new Error('unsupported constraints');
+      return stream;
+    },
+    (_error, nextAttempt) => retries.push(nextAttempt),
+  );
+
+  assert.equal(result, stream);
+  assert.equal(attempts.length, 3);
+  assert.deepEqual(retries, [2, 3]);
+});
+
+test('camera request surfaces the final permission or device error', async () => {
+  const failure = new Error('permission denied');
+  let attempts = 0;
+  await assert.rejects(
+    requestCameraStream(async () => {
+      attempts += 1;
+      throw failure;
+    }),
+    failure,
+  );
+  assert.equal(attempts, 3);
 });

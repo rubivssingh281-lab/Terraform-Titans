@@ -10,6 +10,7 @@ import {
   updateAdaptiveBaseline,
 } from '../utils/blink';
 import { predictBlink } from '../utils/blink-model';
+import { requestCameraStream } from '../utils/camera';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -213,55 +214,71 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
   // Webcam stream lifecycle
   useEffect(() => {
-    if (useRealWebcam) {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setErrorDetails("Camera access is not supported by this browser or is blocked by security policy. A secure HTTPS connection is required on mobile devices. Please check browser permissions and ensure you are using a secure origin (https://).");
+    if (!useRealWebcam) return;
+
+    let active = true;
+    let stream: MediaStream | null = null;
+    const stopStream = (cameraStream: MediaStream) => {
+      cameraStream.getTracks().forEach((track) => track.stop());
+    };
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorDetails('Camera access is unavailable. Use a supported browser on a secure HTTPS origin and allow camera permissions.');
+      setModelStatus('failed');
+      return;
+    }
+
+    requestCameraStream(
+      (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+      (error, nextAttempt) => console.warn(
+        `Retrying blink webcam with fallback constraints (attempt ${nextAttempt}):`,
+        error,
+      ),
+    ).then(async (cameraStream) => {
+      if (!active) {
+        stopStream(cameraStream);
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video) {
+        stopStream(cameraStream);
+        setErrorDetails('The camera started, but the video preview is not available. Please retry webcam mode.');
         setModelStatus('failed');
         return;
       }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } })
-        .then(stream => {
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-          }
-        })
-        .catch(err => {
-          console.warn("Retrying with user facingMode constraints for blink webcam:", err);
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
-            .then(stream => {
-              if (videoRef.current) {
-                videoRef.current.srcObject = stream;
-                videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-              }
-            })
-            .catch(err2 => {
-              console.warn("Retrying simple video constraints for blink webcam:", err2);
-              navigator.mediaDevices.getUserMedia({ video: true })
-                .then(stream => {
-                  if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-                  }
-                })
-                .catch(finalErr => {
-                  console.error("[Echolytix Diagnostic] Camera access failed permanently:", {
-                    error: finalErr.name || finalErr.message || finalErr,
-                    isSecureContext: window.isSecureContext,
-                    userAgent: navigator.userAgent
-                  });
-                  setErrorDetails("Camera access denied or blocked. A secure HTTPS connection is required on mobile browsers. Please check your browser/system permissions to allow camera access and ensure the URL starts with https://.");
-                  setModelStatus('failed');
-                });
-            });
-        });
-    } else {
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
-        videoRef.current.srcObject = null;
+
+      stream = cameraStream;
+      video.srcObject = cameraStream;
+      try {
+        await video.play();
+      } catch (error) {
+        console.error('Blink webcam playback failed:', error);
+        stopStream(cameraStream);
+        if (!active) return;
+        setErrorDetails('The camera is available, but video playback could not start. Please retry webcam mode.');
+        setModelStatus('failed');
+        video.srcObject = null;
+        stream = null;
       }
-    }
+    }).catch((finalError: unknown) => {
+      if (!active) return;
+      console.error('[Echolytix Diagnostic] Camera access failed permanently:', {
+        error: finalError,
+        isSecureContext: window.isSecureContext,
+        userAgent: navigator.userAgent,
+      });
+      setErrorDetails('Camera access denied or blocked. A secure HTTPS connection is required on mobile browsers. Please check your browser/system permissions and allow camera access.');
+      setModelStatus('failed');
+    });
+
+    return () => {
+      active = false;
+      if (stream) {
+        stopStream(stream);
+        if (videoRef.current?.srcObject === stream) videoRef.current.srcObject = null;
+      }
+    };
   }, [useRealWebcam]);
 
   // Morse Code character and word commit loop
