@@ -3,6 +3,12 @@ import { BLINK_CAMERA_FEED_URL } from '../data';
 import { speakText, playBeep } from '../utils/sound';
 import blinkModelWeights from '../data/blink_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
+import {
+  calculateEyeAspectRatios,
+  isEyeClosed,
+  pushMovingAverage,
+  updateAdaptiveBaseline,
+} from '../utils/blink';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -70,6 +76,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const landmarkerRef = useRef<any>(null);
+  const handleLandmarkerResultsRef = useRef<(results: any) => void>(() => undefined);
 
   const wasClosedRef = useRef<boolean>(false);
   const blinkStartRef = useRef<number>(0);
@@ -182,7 +189,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         try {
           const timestamp = performance.now();
           const results = landmarkerRef.current.detectForVideo(videoRef.current, timestamp);
-          handleLandmarkerResults(results);
+          handleLandmarkerResultsRef.current(results);
         } catch (e) {
           // Ignore transient frame dropping errors
         }
@@ -608,23 +615,25 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       const landmarks = results.faceLandmarks[0];
       setFaceDetected(true);
 
-      const dist = (p1: any, p2: any) => Math.hypot(p1.x - p2.x, p1.y - p2.y);
-      // Eye-aspect-ratio using two vertical distances per eye (more stable than one).
-      const leftEARRaw =
-        (dist(landmarks[386], landmarks[374]) + dist(landmarks[385], landmarks[380])) /
-        (2 * dist(landmarks[362], landmarks[263]));
-      const rightEARRaw =
-        (dist(landmarks[159], landmarks[145]) + dist(landmarks[160], landmarks[144])) /
-        (2 * dist(landmarks[33], landmarks[133]));
+      const eyeAspectRatios = calculateEyeAspectRatios(landmarks);
+      if (!eyeAspectRatios) {
+        setConfidence(0);
+        setPredictedState('OPEN');
+        setBlinkProbabilities({});
+        setFaceDetected(false);
+        setLeftEyeOpen(true);
+        setRightEyeOpen(true);
+        leftEarBufferRef.current = [];
+        rightEarBufferRef.current = [];
+        leftBaselineRef.current = 0;
+        rightBaselineRef.current = 0;
+        wasClosedRef.current = false;
+        winkStartRef.current = 0;
+        return;
+      }
 
-      // Moving-average smoothing (last 3 frames) to reject single-frame jitter.
-      const pushAvg = (buf: number[], v: number) => {
-        buf.push(v);
-        if (buf.length > 3) buf.shift();
-        return buf.reduce((a, b) => a + b, 0) / buf.length;
-      };
-      const leftEAR = pushAvg(leftEarBufferRef.current, leftEARRaw);
-      const rightEAR = pushAvg(rightEarBufferRef.current, rightEARRaw);
+      const leftEAR = pushMovingAverage(leftEarBufferRef.current, eyeAspectRatios.left);
+      const rightEAR = pushMovingAverage(rightEarBufferRef.current, eyeAspectRatios.right);
       const earVal = parseFloat(((leftEAR + rightEAR) / 2).toFixed(3));
 
       setEar(earVal);
@@ -636,22 +645,13 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       // Adaptive open-eye baseline per eye. It rises quickly toward higher EAR
       // (eye open) and decays only very slowly while open, so it settles on each
       // person's true open-eye value — whether that is 0.35 (wide) or 0.15 (thin).
-      const updateBaseline = (ref: React.MutableRefObject<number>, ear: number, wasOpen: boolean) => {
-        if (ref.current === 0) { ref.current = ear; return ear; }
-        if (ear > ref.current) ref.current = ref.current * 0.9 + ear * 0.1;
-        else if (wasOpen) ref.current = ref.current * 0.997 + ear * 0.003;
-        return ref.current;
-      };
-      const leftBase = updateBaseline(leftBaselineRef, leftEAR, leftEyeOpen);
-      const rightBase = updateBaseline(rightBaselineRef, rightEAR, rightEyeOpen);
+      const leftBase = updateAdaptiveBaseline(leftBaselineRef.current, leftEAR, leftEyeOpen);
+      const rightBase = updateAdaptiveBaseline(rightBaselineRef.current, rightEAR, rightEyeOpen);
+      leftBaselineRef.current = leftBase;
+      rightBaselineRef.current = rightBase;
 
-      // A blink is a relative drop to ~68% of the person's own baseline, with a
-      // higher reopen fraction as hysteresis so a half-open eye doesn't flicker.
-      const closedRatio = 0.68;
-      const reopenRatio = 0.80;
-
-      const leftClosed = leftEyeOpen ? leftEAR < leftBase * closedRatio : leftEAR < leftBase * reopenRatio;
-      const rightClosed = rightEyeOpen ? rightEAR < rightBase * closedRatio : rightEAR < rightBase * reopenRatio;
+      const leftClosed = isEyeClosed(leftEAR, leftBase, leftEyeOpen);
+      const rightClosed = isEyeClosed(rightEAR, rightBase, rightEyeOpen);
       setLeftEyeOpen(!leftClosed);
       setRightEyeOpen(!rightClosed);
 
@@ -720,6 +720,8 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       winkStartRef.current = 0;
     }
   };
+
+  handleLandmarkerResultsRef.current = handleLandmarkerResults;
 
   const handleClear = () => {
     setOutputContainer("");
