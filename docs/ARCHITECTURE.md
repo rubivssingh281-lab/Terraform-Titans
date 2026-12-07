@@ -62,8 +62,14 @@ Miniproject-main/
 │   ├── utils/
 │   │   ├── gesture.ts            # rule-based finger-geometry classifier
 │   │   ├── morse.ts              # Morse code map + decode
+│   │   ├── blink.ts              # EAR validation, smoothing + adaptive thresholds
+│   │   ├── blink-model.ts        # Blink MLP inference and class probabilities
+│   │   ├── blink-episodes.ts     # Dot/dash and sustained-wink state transitions
+│   │   └── camera.ts             # Progressive webcam constraint fallback
 │   │   ├── sound.ts              # beeps + speech synthesis
 │   │   └── remote.ts             # remote-event helper
+├── tests/
+│   └── blink.test.ts             # Node test-runner coverage for blink utilities
 │   └── data/                     # on-device model weights (JSON)
 │       ├── blink_model_weights.json
 │       ├── morse_model_weights.json
@@ -100,6 +106,8 @@ echolytix.db*          # local SQLite database + WAL/SHM
 - **Client → API:** components `fetch('/api/...')`; the same server answers.
 - **Vision:** components lazy-load MediaPipe from `public/wasm`, run landmarkers on the
   webcam, and classify locally — no video leaves the browser.
+- **Blink validation:** `npm test` runs deterministic blink unit tests before the
+  production API smoke test; the focused unit suite is `npx tsx --test tests/blink.test.ts`.
 
 ## Cybersecurity & Threat Mitigation Architecture
 

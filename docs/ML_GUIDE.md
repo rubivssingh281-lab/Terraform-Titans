@@ -129,9 +129,34 @@ The best weights are written to JSON:
 ```
 
 ### 3.9 Inference in the app
-The browser just re-implements the forward pass and reads the JSON — see
-`predictBlink()` in `src/components/BlinkToText.tsx` and `predictTap()` in
+The browser re-implements the forward pass and reads the JSON — see
+`predictBlink()` in `src/utils/blink-model.ts` and `predictTap()` in
 `src/components/MorseTranslator.tsx`. Same matmul + ReLU + softmax, then `argmax`.
+
+### 3.10 Blink runtime pipeline and regression tests
+
+The blink feature keeps camera, vision rendering, and Morse UI in
+`src/components/BlinkToText.tsx`, while its deterministic signal logic is split
+into small modules:
+
+1. `src/utils/blink.ts` calculates each eye's aspect ratio from two vertical
+   distances and one horizontal distance, rejects missing/non-finite landmarks,
+   smooths the most recent three frames, and applies the adaptive baseline and
+   hysteresis rules.
+2. `src/utils/blink-model.ts` runs the exported MLP and returns a class label
+   whose confidence and probability map agree. Invalid saved calibration values
+   fall back to the default threshold.
+3. `src/utils/blink-episodes.ts` turns closed-eye frame transitions into Morse
+   dots/dashes or a single sustained-wink event. A closure shorter than 120 ms
+   or at least 2 seconds is ignored; the wink action begins after 300 ms.
+4. `src/utils/camera.ts` tries progressively simpler camera constraints. The
+   component owns the stream lifecycle and stops tracks when webcam mode ends
+   or the component unmounts.
+
+The tests in `tests/blink.test.ts` cover signal validation, smoothing,
+calibration, model probabilities, camera fallback, and episode timing. Run them
+alongside the production API smoke test with `npm test`; run only the focused
+blink tests with `npx tsx --test tests/blink.test.ts`.
 
 The **gesture** MLP (`63 → 64 → 32 → 16`) is the same recipe with one more hidden
 layer and a normalisation step: hand landmarks are shifted so the wrist is the origin
