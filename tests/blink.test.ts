@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  calculateEyeAspectRatios,
+  isEyeClosed,
+  pushMovingAverage,
+  updateAdaptiveBaseline,
+  type EyeLandmark,
+} from '../src/utils/blink.ts';
+
+function makeLandmarks(): EyeLandmark[] {
+  const landmarks: EyeLandmark[] = Array.from({ length: 387 }, () => ({ x: 0, y: 0 }));
+  landmarks[362] = { x: 0, y: 0 };
+  landmarks[263] = { x: 2, y: 0 };
+  landmarks[386] = { x: 0, y: 1 };
+  landmarks[374] = { x: 0, y: 0 };
+  landmarks[385] = { x: 2, y: 1 };
+  landmarks[380] = { x: 2, y: 0 };
+  landmarks[33] = { x: 10, y: 0 };
+  landmarks[133] = { x: 12, y: 0 };
+  landmarks[159] = { x: 10, y: 1 };
+  landmarks[145] = { x: 10, y: 0 };
+  landmarks[160] = { x: 12, y: 1 };
+  landmarks[144] = { x: 12, y: 0 };
+  return landmarks;
+}
+
+test('eye aspect ratios use both vertical distances normalized by eye width', () => {
+  assert.deepEqual(calculateEyeAspectRatios(makeLandmarks()), { left: 0.5, right: 0.5 });
+});
+
+test('eye aspect ratios reject missing, non-finite, and degenerate landmarks', () => {
+  assert.equal(calculateEyeAspectRatios(undefined), null);
+  assert.equal(calculateEyeAspectRatios([]), null);
+
+  const invalid = makeLandmarks();
+  invalid[386] = { x: Number.NaN, y: 1 };
+  assert.equal(calculateEyeAspectRatios(invalid), null);
+
+  const zeroWidth = makeLandmarks();
+  zeroWidth[263] = { ...zeroWidth[362] };
+  assert.equal(calculateEyeAspectRatios(zeroWidth), null);
+});
+
+test('moving average keeps only its configured recent sample window', () => {
+  const samples: number[] = [];
+  assert.equal(pushMovingAverage(samples, 0.3), 0.3);
+  assert.equal(pushMovingAverage(samples, 0.2), 0.25);
+  assert.ok(Math.abs(pushMovingAverage(samples, 0.1) - 0.2) < 1e-12);
+  assert.ok(Math.abs(pushMovingAverage(samples, 0) - 0.1) < 1e-12);
+  assert.deepEqual(samples, [0.2, 0.1, 0]);
+});
+
+test('adaptive baseline tracks open eyes without drifting while eyes are closed', () => {
+  assert.equal(updateAdaptiveBaseline(0, 0.3, true), 0.3);
+  assert.ok(Math.abs(updateAdaptiveBaseline(0.3, 0.4, true) - 0.31) < 1e-12);
+  assert.ok(Math.abs(updateAdaptiveBaseline(0.3, 0.1, true) - 0.2994) < 1e-12);
+  assert.equal(updateAdaptiveBaseline(0.3, 0.1, false), 0.3);
+});
+
+test('eye closure uses hysteresis around the adaptive baseline', () => {
+  assert.equal(isEyeClosed(0.2, 0.3, true), true);
+  assert.equal(isEyeClosed(0.22, 0.3, true), false);
+  assert.equal(isEyeClosed(0.22, 0.3, false), true);
+  assert.equal(isEyeClosed(0.25, 0.3, false), false);
+});
