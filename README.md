@@ -115,6 +115,22 @@ npm run dev
 
 ---
 
+## Netlify Frontend Deployment
+
+Netlify serves the built React application, while the Express API can run as a
+separate service such as Render. In the Netlify site settings, add the
+`BACKEND_URL` environment variable with the deployed API's base URL, for example
+`https://echolytix.onrender.com` (do not add `/api`). The existing
+`VITE_API_URL` variable is still accepted as a compatibility alias.
+
+The Netlify build requires one of these backend URL variables. A missing or
+invalid value fails the build instead of silently routing API calls to a
+placeholder or returning the SPA for API requests. The build generates
+`dist/_redirects` with the API proxy before the SPA fallback. Local builds
+without a backend URL continue to generate only the SPA fallback.
+
+---
+
 ## Docker Containerization
 
 Deploying EcholytiX is streamlined using Docker. The included `Dockerfile` builds both the client and server into a slim image.

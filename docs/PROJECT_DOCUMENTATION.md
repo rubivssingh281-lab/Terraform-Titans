@@ -404,7 +404,9 @@ CMD ["npm", "start"]
 
 ### Cloud Platforms Supported
 - **Render (`render.yaml`):** Deployed as a web service running `npm install && npm run build` and `npm start`.
-- **Netlify (`netlify.toml`):** Configured with SPA rewrite rules (`/* -> /index.html 200`) and proxy routing for `/api/*`.
+- **Netlify (`netlify.toml`):** Publishes `dist/`; `scripts/generate-redirects.js`
+  generates the API proxy before the SPA fallback. Netlify builds require
+  `BACKEND_URL` (or the legacy `VITE_API_URL`) to identify the deployed API.
 
 ---
 
