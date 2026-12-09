@@ -3,6 +3,7 @@ import { BLINK_CAMERA_FEED_URL } from '../data';
 import { speakText, playBeep } from '../utils/sound';
 import blinkModelWeights from '../data/blink_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
+import { MORSE_CODE_MAP } from '../utils/morse';
 import {
   calculateEyeAspectRatios,
   isEyeClosed,
@@ -17,17 +18,6 @@ interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
   remoteCode?: string;
 }
-
-const morseMap: Record<string, string> = {
-  '.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E',
-  '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I', '.---': 'J',
-  '-.-': 'K', '.-..': 'L', '--': 'M', '-.': 'N', '---': 'O',
-  '.--.': 'P', '--.-': 'Q', '.-.': 'R', '...': 'S', '-': 'T',
-  '..-': 'U', '...-': 'V', '.--': 'W', '-..-': 'X', '-.--': 'Y',
-  '--..': 'Z', '-----': '0', '.----': '1', '..---': '2', '...--': '3',
-  '....-': '4', '.....': '5', '-....': '6', '--...': '7', '---..': '8',
-  '----.': '9'
-};
 
 export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, remoteCode }) => {
   const [isTracking, setIsTracking] = useState<boolean>(true);
@@ -374,7 +364,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
             sendRemoteEvent(remoteCode, 'beep', { freq: 880, duration: 0.15 });
           }
         } else {
-          const char = morseMap[morseBuffer];
+          const char = MORSE_CODE_MAP[morseBuffer];
           if (char) {
             setCurrentSpellingWord(prev => prev + char);
             playBeep(1000, 0.15);
@@ -1147,7 +1137,9 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
               {/* Ultra-compact grid showing A-Z & 0-9 */}
               <div className="grid grid-cols-6 sm:grid-cols-9 md:grid-cols-6 lg:grid-cols-9 gap-1.5">
-                {Object.entries(morseMap).map(([code, char]) => {
+                {Object.entries(MORSE_CODE_MAP)
+                  .filter(([, char]) => /^[A-Z0-9]$/.test(char))
+                  .map(([code, char]) => {
                   const matchesBuffer = code === morseBuffer;
                   const startsWithBuffer = morseBuffer && code.startsWith(morseBuffer);
                   const isInactive = morseBuffer && !startsWithBuffer;
