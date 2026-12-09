@@ -4,6 +4,7 @@ import {
   MORSE_CODE_MAP,
   REVERSE_MORSE_MAP,
   translateMorseSymbolToChar,
+  translateMorseToText,
   translateTextToMorse,
 } from '../src/utils/morse.ts';
 
@@ -25,5 +26,19 @@ test('single-symbol decoder accepts dots, dashes, and their display glyphs', () 
 });
 
 test('text encoder converts supported letters, numbers, and punctuation', () => {
-  assert.equal(translateTextToMorse('SOS 2!'), '··· ——— ··· / ··——— —·—·——');
+  assert.equal(translateTextToMorse('SOS 2!'), '···  ———  ··· / ··———  —·—·——');
+});
+
+test('text-to-Morse encoding round-trips supported text and normalizes whitespace', () => {
+  for (const phrase of ['Hello, world!', 'SOS 2!', 'A   B']) {
+    assert.equal(translateMorseToText(translateTextToMorse(phrase)), phrase.replace(/\s+/g, ' ').toUpperCase());
+  }
+  assert.equal(translateTextToMorse('  '), '');
+});
+
+test('Morse-to-text decoding supports slash and bar word separators', () => {
+  assert.equal(translateMorseToText('...  --- / ...  ---'), 'SO SO');
+  assert.equal(translateMorseToText('...  ---|...  ---'), 'SO SO');
+  assert.equal(translateMorseToText(''), '');
+  assert.equal(translateMorseToText('......'), '?');
 });

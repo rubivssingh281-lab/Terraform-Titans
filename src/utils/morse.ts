@@ -27,22 +27,27 @@ export function translateMorseSymbolToChar(symbol: string): string {
 export function translateTextToMorse(text: string): string {
   return text
     .toUpperCase()
-    .split('')
-    .map(char => MORSE_CODE_MAP[char] ? MORSE_CODE_MAP[char].replace(/\./g, '·').replace(/-/g, '—') : '')
+    .trim()
+    .split(/\s+/)
     .filter(Boolean)
-    .join(' ');
+    .map(word => [...word]
+      .map(char => MORSE_CODE_MAP[char]
+        ? MORSE_CODE_MAP[char].replace(/\./g, '·').replace(/-/g, '—')
+        : '')
+      .filter(Boolean)
+      .join('  '))
+    .filter(Boolean)
+    .join(' / ');
 }
 
 export function translateMorseToText(morseSequence: string): string {
   if (!morseSequence.trim()) return '';
-  
-  // Split by words first (separated by ' / ' or ' | ')
-  const words = morseSequence.split(/\s+[\/|]\s+/);
-  
+
+  const words = morseSequence.trim().split(/\s*[\/|]\s*/);
+
   return words
     .map(word => {
-      // Split by letters (separated by 2 or more spaces)
-      const letters = word.split(/\s{2,}/);
+      const letters = word.split(/\s{2,}/).filter(Boolean);
       return letters
         .map(letter => {
           const normalized = letter.trim().replace(/·/g, '.').replace(/—/g, '-').replace(/\s/g, '');
@@ -50,5 +55,6 @@ export function translateMorseToText(morseSequence: string): string {
         })
         .join('');
     })
+    .filter(Boolean)
     .join(' ');
 }
