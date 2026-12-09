@@ -28,6 +28,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   const [tapProbabilities, setTapProbabilities] = useState<Record<string, number>>({});
 
   const pressStartRef = useRef<number>(0);
+  const keyboardPressCodeRef = useRef<string | null>(null);
 
   // Bluetooth Switch Custom Trigger Configuration
   const [triggerKey, setTriggerKey] = useState<string>(() => {
@@ -55,7 +56,9 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     if (e.cancelable) {
       e.preventDefault();
     }
+    if (pressStartRef.current) return;
     pressStartRef.current = Date.now();
+    keyboardPressCodeRef.current = null;
     setIsPressing(true);
   };
 
@@ -118,6 +121,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
 
     const duration = Date.now() - pressStartRef.current;
     pressStartRef.current = 0;
+    keyboardPressCodeRef.current = null;
     setIsPressing(false);
 
     // Predict with Neural Network
@@ -170,9 +174,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   // Keyboard Event Handlers for spacebar/custom trigger tapping
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (inputMode !== 'tap' || isKeyboardTargetInteractive(e.target)) {
-        return;
-      }
+      if (inputMode !== 'tap' || e.repeat) return;
 
       if (isMappingKey) {
         e.preventDefault();
@@ -188,34 +190,44 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
         return;
       }
 
+      if (isKeyboardTargetInteractive(e.target)) return;
+
       const isTrigger = e.key === triggerKey || e.code === triggerCode;
       if (isTrigger) {
         e.preventDefault();
-        if (isPressing) return;
+        if (pressStartRef.current) return;
         pressStartRef.current = Date.now();
+        keyboardPressCodeRef.current = e.code;
         setIsPressing(true);
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (inputMode !== 'tap' || isKeyboardTargetInteractive(e.target)) {
+      if (keyboardPressCodeRef.current === e.code) {
+        e.preventDefault();
+        handlePressEnd();
         return;
       }
 
-      const isTrigger = e.key === triggerKey || e.code === triggerCode;
-      if (isTrigger && !isMappingKey) {
-        e.preventDefault();
-        handlePressEnd();
-      }
+      if (inputMode !== 'tap' || isMappingKey || isKeyboardTargetInteractive(e.target)) return;
+    };
+
+    const handleWindowBlur = () => {
+      if (!keyboardPressCodeRef.current) return;
+      pressStartRef.current = 0;
+      keyboardPressCodeRef.current = null;
+      setIsPressing(false);
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [isPressing, handlePressEnd, isMappingKey, triggerKey, triggerCode, inputMode]);
+  }, [handlePressEnd, isMappingKey, triggerKey, triggerCode, inputMode]);
 
   // Auto-commit sequence if idle
   useEffect(() => {
