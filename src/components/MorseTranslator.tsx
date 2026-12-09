@@ -5,6 +5,7 @@ import { translateMorseSymbolToChar, MORSE_CODE_MAP } from '../utils/morse';
 import { playMorseTone, speakText, playBeep } from '../utils/sound';
 import morseModelWeights from '../data/morse_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
+import { isKeyboardTargetInteractive } from '../utils/keyboard';
 
 interface MorseTranslatorProps {
   onAddPhraseHistory: (text: string, mode: 'Morse') => void;
@@ -169,7 +170,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   // Keyboard Event Handlers for spacebar/custom trigger tapping
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+      if (inputMode !== 'tap' || isKeyboardTargetInteractive(e.target)) {
         return;
       }
 
@@ -197,7 +198,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+      if (inputMode !== 'tap' || isKeyboardTargetInteractive(e.target)) {
         return;
       }
 
@@ -214,7 +215,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [isPressing, handlePressEnd, isMappingKey, triggerKey, triggerCode]);
+  }, [isPressing, handlePressEnd, isMappingKey, triggerKey, triggerCode, inputMode]);
 
   // Auto-commit sequence if idle
   useEffect(() => {
