@@ -6,6 +6,7 @@ import { playMorseTone, speakText, playBeep } from '../utils/sound';
 import morseModelWeights from '../data/morse_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
 import { isKeyboardTargetInteractive } from '../utils/keyboard';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface MorseTranslatorProps {
   onAddPhraseHistory: (text: string, mode: 'Morse') => void;
@@ -17,7 +18,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   const [currentSequence, setCurrentSequence] = useState<string>('');
   const [translatedText, setTranslatedText] = useState<string>('');
   const [isPressing, setIsPressing] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [quickPhrases, setQuickPhrases] = useState<QuickPhrase[]>(FALLBACK_QUICK_PHRASES);
   const [rightTab, setRightTab] = useState<'guide' | 'library'>('guide');
 
@@ -38,6 +39,12 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     return localStorage.getItem('echolytix_trigger_code') || 'Space';
   });
   const [isMappingKey, setIsMappingKey] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (copyStatus === 'idle') return;
+    const timer = setTimeout(() => setCopyStatus('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
 
   // Fetch quick morse phrases from Database API on mount
   useEffect(() => {
@@ -281,11 +288,15 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!translatedText) return;
-    navigator.clipboard.writeText(translatedText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await copyTextToClipboard(translatedText, navigator.clipboard);
+      setCopyStatus('copied');
+    } catch (error) {
+      console.warn('Could not copy Morse translation:', error);
+      setCopyStatus('failed');
+    }
   };
 
   const handleSpeak = () => {
@@ -526,13 +537,23 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
               <div className="flex gap-2">
                 <button
                   onClick={handleCopy}
-                  className="text-slate-500 hover:text-emerald-600 transition-colors p-0.5"
-                  title="Copy Text"
+                  className={`transition-colors p-0.5 ${
+                    copyStatus === 'copied'
+                      ? 'text-emerald-600'
+                      : copyStatus === 'failed'
+                      ? 'text-rose-600'
+                      : 'text-slate-500 hover:text-emerald-600'
+                  }`}
+                  title={copyStatus === 'copied' ? 'Copied to clipboard' : copyStatus === 'failed' ? 'Copy failed' : 'Copy Text'}
+                  aria-label={copyStatus === 'copied' ? 'Copied to clipboard' : copyStatus === 'failed' ? 'Copy failed' : 'Copy text'}
                 >
                   <span className="material-symbols-outlined text-base">
-                    {copied ? 'check' : 'content_copy'}
+                    {copyStatus === 'copied' ? 'check' : copyStatus === 'failed' ? 'error' : 'content_copy'}
                   </span>
                 </button>
+                <span className="sr-only" aria-live="polite">
+                  {copyStatus === 'copied' ? 'Text copied to clipboard.' : copyStatus === 'failed' ? 'Could not copy text to clipboard.' : ''}
+                </span>
                 <button
                   onClick={handleSpeak}
                   disabled={!translatedText}
