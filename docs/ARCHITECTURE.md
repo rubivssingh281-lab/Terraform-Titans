@@ -66,11 +66,17 @@ Miniproject-main/
 │   │   ├── blink-model.ts        # Blink MLP inference and class probabilities
 │   │   ├── blink-episodes.ts     # Dot/dash and sustained-wink state transitions
 │   │   └── camera.ts             # Progressive webcam constraint fallback
+│   │   ├── keyboard.ts           # Interactive-target guard for switch-key input
+│   │   ├── clipboard.ts          # Explicit clipboard write helper
+│   │   └── morse-tap.ts          # Tap-duration model inference
 │   │   ├── sound.ts              # beeps + speech synthesis
 │   │   └── remote.ts             # remote-event helper
 ├── tests/
 │   └── blink.test.ts             # Node test-runner coverage for blink utilities
 │   └── morse.test.ts             # Shared Morse alphabet and conversion coverage
+│   └── keyboard.test.ts          # Switch-key focus regression tests
+│   └── clipboard.test.ts         # Clipboard write and failure tests
+│   └── morse-tap.test.ts         # Tap classifier and duration-boundary tests
 │   └── data/                     # on-device model weights (JSON)
 │       ├── blink_model_weights.json
 │       ├── morse_model_weights.json
@@ -107,10 +113,10 @@ echolytix.db*          # local SQLite database + WAL/SHM
 - **Client → API:** components `fetch('/api/...')`; the same server answers.
 - **Vision:** components lazy-load MediaPipe from `public/wasm`, run landmarkers on the
   webcam, and classify locally — no video leaves the browser.
-- **Signal validation:** `npm test` runs deterministic blink and Morse unit tests,
-  Netlify redirect tests, and the production API smoke test. Run only blink tests
-  with `npx tsx --test tests/blink.test.ts` or Morse tests with
-  `npx tsx --test tests/morse.test.ts`.
+- **Signal validation:** `npm test` runs deterministic blink, Morse, keyboard,
+  clipboard, and tap-model unit tests, Netlify redirect tests, and the production
+  API smoke test. Run the focused suites with
+  `npx tsx --test tests/blink.test.ts tests/morse.test.ts tests/keyboard.test.ts tests/clipboard.test.ts tests/morse-tap.test.ts`.
 
 ## Cybersecurity & Threat Mitigation Architecture
 

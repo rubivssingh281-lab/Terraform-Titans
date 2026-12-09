@@ -110,7 +110,7 @@ npm run dev
 | `npm run dev` | Initializes `tsx server.ts`, wrapping Vite middleware inside Express for rapid, hot-reloading development on port 3000. |
 | `npm run lint` | Executes strict TypeScript type-checking across the entire codebase (`tsc --noEmit`). |
 | `npm run build` | Initiates a production sequence: Vite compiles React into `dist/`, and esbuild bundles the Node server to `dist/server.cjs`. |
-| `npm test` | Runs blink and Morse unit tests, Netlify redirect tests, and the production API smoke-test suite. |
+| `npm test` | Runs blink, Morse, keyboard, and clipboard unit tests, Netlify redirect tests, and the production API smoke-test suite. |
 | `npm start` | Executes the compiled production artifact (`node dist/server.cjs`). Intended for live hosting environments. |
 
 ---

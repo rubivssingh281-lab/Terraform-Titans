@@ -165,6 +165,12 @@ round-tripped without confusing symbol contents with letter boundaries. The
 Morse tests in `tests/morse.test.ts` cover the shared map, supported symbols,
 round trips, and word separators.
 
+Tap-duration inference lives in `src/utils/morse-tap.ts`, separate from the
+translator UI. Its tests verify short/long predictions, normalized probability
+output, input bounds, and invalid durations. `npm test` also checks that the
+Bluetooth-switch shortcut does not steal keyboard input from interactive
+controls and that clipboard failures are announced accessibly.
+
 The **gesture** MLP (`63 → 64 → 32 → 16`) is the same recipe with one more hidden
 layer and a normalisation step: hand landmarks are shifted so the wrist is the origin
 and scaled so the largest distance is 1 (translation + scale invariance).
