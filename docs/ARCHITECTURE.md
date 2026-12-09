@@ -70,6 +70,7 @@ Miniproject-main/
 │   │   └── remote.ts             # remote-event helper
 ├── tests/
 │   └── blink.test.ts             # Node test-runner coverage for blink utilities
+│   └── morse.test.ts             # Shared Morse alphabet and conversion coverage
 │   └── data/                     # on-device model weights (JSON)
 │       ├── blink_model_weights.json
 │       ├── morse_model_weights.json
@@ -106,8 +107,10 @@ echolytix.db*          # local SQLite database + WAL/SHM
 - **Client → API:** components `fetch('/api/...')`; the same server answers.
 - **Vision:** components lazy-load MediaPipe from `public/wasm`, run landmarkers on the
   webcam, and classify locally — no video leaves the browser.
-- **Blink validation:** `npm test` runs deterministic blink unit tests before the
-  production API smoke test; the focused unit suite is `npx tsx --test tests/blink.test.ts`.
+- **Signal validation:** `npm test` runs deterministic blink and Morse unit tests,
+  Netlify redirect tests, and the production API smoke test. Run only blink tests
+  with `npx tsx --test tests/blink.test.ts` or Morse tests with
+  `npx tsx --test tests/morse.test.ts`.
 
 ## Cybersecurity & Threat Mitigation Architecture
 

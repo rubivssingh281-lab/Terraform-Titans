@@ -158,6 +158,13 @@ calibration, model probabilities, camera fallback, and episode timing. Run them
 alongside the production API smoke test with `npm test`; run only the focused
 blink tests with `npx tsx --test tests/blink.test.ts`.
 
+The Morse alphabet is shared by blink spelling and tap translation through
+`src/utils/morse.ts`. Text encoding uses two spaces between letters and `/`
+between words, matching the decoder's delimiters so supported text can be
+round-tripped without confusing symbol contents with letter boundaries. The
+Morse tests in `tests/morse.test.ts` cover the shared map, supported symbols,
+round trips, and word separators.
+
 The **gesture** MLP (`63 → 64 → 32 → 16`) is the same recipe with one more hidden
 layer and a normalisation step: hand landmarks are shifted so the wrist is the origin
 and scaled so the largest distance is 1 (translation + scale invariance).

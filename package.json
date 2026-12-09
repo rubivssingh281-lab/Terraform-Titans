@@ -12,7 +12,7 @@
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/blink.test.ts && node --test tests/netlify-redirects.test.mjs && node scripts/run-smoke-test.mjs",
+    "test": "tsx --test tests/blink.test.ts tests/morse.test.ts && node --test tests/netlify-redirects.test.mjs && node scripts/run-smoke-test.mjs",
     "check-ci": "node scripts/check-remote-ci.mjs"
   },
   "dependencies": {
