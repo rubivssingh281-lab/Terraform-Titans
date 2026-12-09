@@ -7,6 +7,7 @@ import morseModelWeights from '../data/morse_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
 import { isKeyboardTargetInteractive } from '../utils/keyboard';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { predictMorseTap } from '../utils/morse-tap';
 
 interface MorseTranslatorProps {
   onAddPhraseHistory: (text: string, mode: 'Morse') => void;
@@ -69,56 +70,6 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     setIsPressing(true);
   };
 
-  // Custom Neural Network Inference for Tapping
-  const predictTap = (dur: number) => {
-    const norm = Math.min(800, Math.max(0, dur)) / morseModelWeights.maxDuration;
-    const x = [norm];
-
-    // Hidden Layer 1
-    const w1 = morseModelWeights.w1;
-    const b1 = morseModelWeights.b1;
-    const h1_a: number[] = [];
-    for (let r = 0; r < w1.length; r++) {
-      let sum = b1[r];
-      for (let c = 0; c < x.length; c++) {
-        sum += w1[r][c] * x[c];
-      }
-      h1_a.push(Math.max(0, sum)); // ReLU
-    }
-
-    // Output Layer
-    const w2 = morseModelWeights.w2;
-    const b2 = morseModelWeights.b2;
-    const out_z: number[] = [];
-    for (let r = 0; r < w2.length; r++) {
-      let sum = b2[r];
-      for (let c = 0; c < h1_a.length; c++) {
-        sum += w2[r][c] * h1_a[c];
-      }
-      out_z.push(sum);
-    }
-
-    // Softmax
-    const maxZ = Math.max(...out_z);
-    const exps = out_z.map(z => Math.exp(z - maxZ));
-    const sumExps = exps.reduce((a, b) => a + b, 0);
-    const probabilities = exps.map(e => e / (sumExps || 1e-10));
-
-    const predictedClassIdx = probabilities[0] > probabilities[1] ? 0 : 1;
-    const predictedClass = morseModelWeights.classes[predictedClassIdx];
-
-    const probsMap = {
-      DOT: probabilities[0],
-      DASH: probabilities[1]
-    };
-
-    return {
-      class: predictedClass,
-      confidence: probabilities[predictedClassIdx],
-      probabilities: probsMap
-    };
-  };
-
   // Handle Tap Press End
   const handlePressEnd = useCallback((e?: React.MouseEvent | React.TouchEvent) => {
     if (e && e.cancelable) {
@@ -132,7 +83,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     setIsPressing(false);
 
     // Predict with Neural Network
-    const prediction = predictTap(duration);
+    const prediction = predictMorseTap(duration);
     const isDash = prediction.class === 'DASH';
     const symbol = isDash ? '—' : '·';
     
