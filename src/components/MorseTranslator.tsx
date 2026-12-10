@@ -8,6 +8,7 @@ import { sendRemoteEvent } from '../utils/remote';
 import { isKeyboardTargetInteractive } from '../utils/keyboard';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { predictMorseTap } from '../utils/morse-tap';
+import { fetchQuickPhrases } from '../utils/quick-phrases';
 
 interface MorseTranslatorProps {
   onAddPhraseHistory: (text: string, mode: 'Morse') => void;
@@ -49,14 +50,20 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
 
   // Fetch quick morse phrases from Database API on mount
   useEffect(() => {
-    fetch('/api/quick-phrases')
-      .then(res => res.ok ? res.json() : null)
-      .then((data: QuickPhrase[]) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setQuickPhrases(data);
+    const controller = new AbortController();
+    fetchQuickPhrases(fetch, controller.signal)
+      .then((phrases) => {
+        if (!controller.signal.aborted && phrases.length > 0) {
+          setQuickPhrases(phrases);
         }
       })
-      .catch(err => console.warn('Using fallback quick phrases:', err));
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn('Using fallback quick phrases:', error);
+        }
+      });
+
+    return () => controller.abort();
   }, []);
 
   // Handle Tap Press Start

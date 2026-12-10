@@ -49,6 +49,18 @@ test('quick phrase client sends the endpoint and returns validated API data', as
   assert.deepEqual(phrases, [{ id: 'api-1', label: 'Help', morse: '···' }]);
 });
 
+test('quick phrase client forwards an abort signal to the fetch request', async () => {
+  const controller = new AbortController();
+  let receivedSignal: AbortSignal | null | undefined;
+
+  await fetchQuickPhrases(async (_input, options) => {
+    receivedSignal = options?.signal;
+    return new Response('[]', { status: 200 });
+  }, controller.signal);
+
+  assert.equal(receivedSignal, controller.signal);
+});
+
 test('quick phrase client rejects failed HTTP responses and malformed JSON payload shapes', async () => {
   await assert.rejects(
     fetchQuickPhrases(async () => new Response('unavailable', { status: 503 })),
