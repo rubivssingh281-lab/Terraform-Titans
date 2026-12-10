@@ -22,6 +22,8 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   const [isPressing, setIsPressing] = useState<boolean>(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [quickPhrases, setQuickPhrases] = useState<QuickPhrase[]>(FALLBACK_QUICK_PHRASES);
+  const [quickPhraseLoadState, setQuickPhraseLoadState] = useState<'loading' | 'loaded' | 'fallback' | 'empty'>('loading');
+  const [quickPhraseLoadAttempt, setQuickPhraseLoadAttempt] = useState(0);
   const [rightTab, setRightTab] = useState<'guide' | 'library'>('guide');
 
   // Neural Tap states
@@ -51,20 +53,31 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   // Fetch quick morse phrases from Database API on mount
   useEffect(() => {
     const controller = new AbortController();
+    setQuickPhraseLoadState('loading');
     fetchQuickPhrases(fetch, controller.signal)
       .then((phrases) => {
-        if (!controller.signal.aborted && phrases.length > 0) {
+        if (controller.signal.aborted) return;
+        if (phrases.length > 0) {
           setQuickPhrases(phrases);
+          setQuickPhraseLoadState('loaded');
+        } else {
+          setQuickPhrases(FALLBACK_QUICK_PHRASES);
+          setQuickPhraseLoadState('empty');
         }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           console.warn('Using fallback quick phrases:', error);
+          setQuickPhraseLoadState('fallback');
         }
       });
 
     return () => controller.abort();
-  }, []);
+  }, [quickPhraseLoadAttempt]);
+
+  const handleRetryQuickPhrases = () => {
+    setQuickPhraseLoadAttempt((attempt) => attempt + 1);
+  };
 
   // Handle Tap Press Start
   const handlePressStart = (e: React.MouseEvent | React.TouchEvent | KeyboardEvent) => {
@@ -624,6 +637,28 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
 
               {rightTab === 'library' && (
                 <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto pr-1">
+                  {quickPhraseLoadState === 'loading' && (
+                    <p className="text-[10px] text-slate-500" role="status" aria-live="polite">
+                      Loading saved quick phrases…
+                    </p>
+                  )}
+                  {quickPhraseLoadState === 'fallback' && (
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-amber-700" role="status" aria-live="polite">
+                      <span>Saved phrases could not be loaded. Available phrases remain usable.</span>
+                      <button
+                        type="button"
+                        onClick={handleRetryQuickPhrases}
+                        className="shrink-0 underline underline-offset-2 hover:text-amber-900"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {quickPhraseLoadState === 'empty' && (
+                    <p className="text-[10px] text-slate-500" role="status" aria-live="polite">
+                      No saved phrases yet. Showing built-in phrases.
+                    </p>
+                  )}
                   {quickPhrases.map(item => (
                     <div
                       key={item.id}
