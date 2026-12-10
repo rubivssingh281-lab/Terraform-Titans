@@ -29,3 +29,15 @@ export function parseQuickPhrasePayload(payload: unknown): QuickPhrase[] {
         : {}),
     }));
 }
+
+export async function fetchQuickPhrases(
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<QuickPhrase[]> {
+  const response = await fetcher('/api/quick-phrases', { signal });
+  if (!response.ok) {
+    throw new Error(`Quick phrase request failed with HTTP ${response.status}.`);
+  }
+
+  return parseQuickPhrasePayload(await response.json());
+}

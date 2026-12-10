@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseQuickPhrasePayload } from '../src/utils/quick-phrases.ts';
+import {
+  fetchQuickPhrases,
+  parseQuickPhrasePayload,
+} from '../src/utils/quick-phrases.ts';
 
 test('quick phrase parser accepts valid rows and trims display fields', () => {
   assert.deepEqual(
@@ -30,4 +33,29 @@ test('quick phrase parser excludes malformed records without discarding valid ro
 
 test('quick phrase parser rejects a response that is not an array', () => {
   assert.throws(() => parseQuickPhrasePayload({ phrases: [] }), /must be an array/);
+});
+
+test('quick phrase client sends the endpoint and returns validated API data', async () => {
+  let requestedUrl = '';
+  const phrases = await fetchQuickPhrases(async (input) => {
+    requestedUrl = String(input);
+    return new Response(JSON.stringify([{ id: 'api-1', label: 'Help', morse: '···' }]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  assert.equal(requestedUrl, '/api/quick-phrases');
+  assert.deepEqual(phrases, [{ id: 'api-1', label: 'Help', morse: '···' }]);
+});
+
+test('quick phrase client rejects failed HTTP responses and malformed JSON payload shapes', async () => {
+  await assert.rejects(
+    fetchQuickPhrases(async () => new Response('unavailable', { status: 503 })),
+    /HTTP 503/,
+  );
+  await assert.rejects(
+    fetchQuickPhrases(async () => new Response(JSON.stringify({ phrases: [] }), { status: 200 })),
+    /must be an array/,
+  );
 });
