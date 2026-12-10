@@ -65,24 +65,26 @@ Miniproject-main/
 │   │   ├── blink.ts              # EAR validation, smoothing + adaptive thresholds
 │   │   ├── blink-model.ts        # Blink MLP inference and class probabilities
 │   │   ├── blink-episodes.ts     # Dot/dash and sustained-wink state transitions
-│   │   └── camera.ts             # Progressive webcam constraint fallback
 │   │   ├── keyboard.ts           # Interactive-target guard for switch-key input
 │   │   ├── clipboard.ts          # Explicit clipboard write helper
-│   │   └── morse-tap.ts          # Tap-duration model inference
+│   │   ├── camera.ts             # Progressive webcam constraint fallback
+│   │   ├── morse-tap.ts          # Tap-duration model inference
 │   │   ├── sound.ts              # beeps + speech synthesis
-│   │   └── remote.ts             # remote-event helper
-├── tests/
-│   └── blink.test.ts             # Node test-runner coverage for blink utilities
-│   └── morse.test.ts             # Shared Morse alphabet and conversion coverage
-│   └── keyboard.test.ts          # Switch-key focus regression tests
-│   └── clipboard.test.ts         # Clipboard write and failure tests
-│   └── morse-tap.test.ts         # Tap classifier and duration-boundary tests
-│   └── data/                     # on-device model weights (JSON)
+│   │   ├── remote.ts             # remote-event helper
+│   │   └── quick-phrases.ts      # Validated quick-phrase API client and parser
+│   ├── data/                     # On-device model weights (JSON)
 │       ├── blink_model_weights.json
 │       ├── morse_model_weights.json
 │       ├── gesture_model_weights.json
 │       ├── gesture_model_weights_simulated.json
 │       └── completion_model.json
+├── tests/
+│   ├── blink.test.ts             # Node test-runner coverage for blink utilities
+│   ├── morse.test.ts             # Shared Morse alphabet and conversion coverage
+│   ├── keyboard.test.ts          # Switch-key focus regression tests
+│   ├── clipboard.test.ts         # Clipboard write and failure tests
+│   ├── morse-tap.test.ts         # Tap classifier and duration-boundary tests
+│   └── quick-phrases.test.ts     # API response validation and insertion behavior
 ├── server.ts                     # Express API (auth, phrases, SOS, remote SSE, AI)
 ├── database.ts                   # SQLite schema + queries
 ├── index.html                    # HTML entry (fonts, root div)
@@ -114,9 +116,9 @@ echolytix.db*          # local SQLite database + WAL/SHM
 - **Vision:** components lazy-load MediaPipe from `public/wasm`, run landmarkers on the
   webcam, and classify locally — no video leaves the browser.
 - **Signal validation:** `npm test` runs deterministic blink, Morse, keyboard,
-  clipboard, and tap-model unit tests, Netlify redirect tests, and the production
-  API smoke test. Run the focused suites with
-  `npx tsx --test tests/blink.test.ts tests/morse.test.ts tests/keyboard.test.ts tests/clipboard.test.ts tests/morse-tap.test.ts`.
+  clipboard, tap-model, and quick-phrase unit tests, Netlify redirect tests, and
+  the production API smoke test. Run the focused suites with
+  `npx tsx --test tests/blink.test.ts tests/morse.test.ts tests/keyboard.test.ts tests/clipboard.test.ts tests/morse-tap.test.ts tests/quick-phrases.test.ts`.
 
 ## Cybersecurity & Threat Mitigation Architecture
 

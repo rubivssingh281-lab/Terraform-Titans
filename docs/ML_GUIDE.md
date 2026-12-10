@@ -171,6 +171,12 @@ output, input bounds, and invalid durations. `npm test` also checks that the
 Bluetooth-switch shortcut does not steal keyboard input from interactive
 controls and that clipboard failures are announced accessibly.
 
+The quick-phrase library validates API records before rendering, aborts its
+request when the translator unmounts, and retains available phrases when the
+network is unavailable. Selecting a phrase appends its label to the spoken
+translation without treating the phrase's multi-letter Morse representation as
+a single active tap sequence.
+
 The **gesture** MLP (`63 → 64 → 32 → 16`) is the same recipe with one more hidden
 layer and a normalisation step: hand landmarks are shifted so the wrist is the origin
 and scaled so the largest distance is 1 (translation + scale invariance).
