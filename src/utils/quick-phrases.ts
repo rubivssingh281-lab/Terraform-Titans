@@ -41,3 +41,10 @@ export async function fetchQuickPhrases(
 
   return parseQuickPhrasePayload(await response.json());
 }
+
+export function appendQuickPhraseText(currentText: string, phraseLabel: string): string {
+  const phrase = phraseLabel.trim().toUpperCase();
+  const existingText = currentText.trimEnd();
+  if (!phrase) return existingText;
+  return existingText ? `${existingText} ${phrase}` : phrase;
+}

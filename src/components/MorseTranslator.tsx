@@ -8,7 +8,7 @@ import { sendRemoteEvent } from '../utils/remote';
 import { isKeyboardTargetInteractive } from '../utils/keyboard';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { predictMorseTap } from '../utils/morse-tap';
-import { fetchQuickPhrases } from '../utils/quick-phrases';
+import { appendQuickPhraseText, fetchQuickPhrases } from '../utils/quick-phrases';
 
 interface MorseTranslatorProps {
   onAddPhraseHistory: (text: string, mode: 'Morse') => void;
@@ -280,13 +280,12 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
     }
   };
 
-  const handleInsertQuickPhrase = (phraseLabel: string, morse: string) => {
-    setTranslatedText(prev => (prev ? `${prev} ${phraseLabel.toUpperCase()}` : phraseLabel.toUpperCase()));
-    setCurrentSequence(morse);
-    speakText(phraseLabel);
+  const handleInsertQuickPhrase = (phraseLabel: string) => {
+    setTranslatedText(prev => appendQuickPhraseText(prev, phraseLabel));
+    speakText(phraseLabel.trim());
     if (remoteCode) {
-      sendRemoteEvent(remoteCode, 'word', phraseLabel.toUpperCase());
-      sendRemoteEvent(remoteCode, 'speak', phraseLabel);
+      sendRemoteEvent(remoteCode, 'word', phraseLabel.trim().toUpperCase());
+      sendRemoteEvent(remoteCode, 'speak', phraseLabel.trim());
     }
   };
 
@@ -675,7 +674,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
 
                       <div className="flex gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
                         <button
-                          onClick={() => handleInsertQuickPhrase(item.label, item.morse)}
+                          onClick={() => handleInsertQuickPhrase(item.label)}
                           className="px-2 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-mono-code transition-colors flex items-center gap-1"
                         >
                           <span className="material-symbols-outlined text-xs">send</span>

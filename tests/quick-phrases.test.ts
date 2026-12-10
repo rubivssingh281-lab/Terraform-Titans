@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  appendQuickPhraseText,
   fetchQuickPhrases,
   parseQuickPhrasePayload,
 } from '../src/utils/quick-phrases.ts';
@@ -33,6 +34,12 @@ test('quick phrase parser excludes malformed records without discarding valid ro
 
 test('quick phrase parser rejects a response that is not an array', () => {
   assert.throws(() => parseQuickPhrasePayload({ phrases: [] }), /must be an array/);
+});
+
+test('quick phrase insertion appends a normalized phrase without extra whitespace', () => {
+  assert.equal(appendQuickPhraseText('', ' Help '), 'HELP');
+  assert.equal(appendQuickPhraseText('I NEED  ', 'water'), 'I NEED WATER');
+  assert.equal(appendQuickPhraseText('KEEP TEXT', '  '), 'KEEP TEXT');
 });
 
 test('quick phrase client sends the endpoint and returns validated API data', async () => {
