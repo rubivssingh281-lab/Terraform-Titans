@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { speakText, playBeep } from '../utils/sound';
 import { createRemotePairingCode, fetchRemoteServerIp } from '../utils/remote-session';
+import { parseRemoteStreamMessage } from '../utils/remote-events';
 
 interface RemoteReceiverProps {
   onAddPhraseHistory: (text: string, mode: 'Blink' | 'Sign' | 'Morse' | 'TTS') => void;
@@ -111,18 +112,18 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
 
     es.onmessage = (event) => {
       try {
-        const payload = JSON.parse(event.data);
-        if (payload.type === 'ping') return; // Keep-alive ping
+        const message = parseRemoteStreamMessage(event.data);
+        if (message.type === 'ping') return;
 
-        if (payload.type === 'status') {
-          setIsPaired(payload.connected);
-          if (payload.connected) {
+        if (message.type === 'status') {
+          setIsPaired(message.connected);
+          if (message.connected) {
             addLog('Mobile device is active.');
           }
           return;
         }
 
-        if (payload.type === 'connected') {
+        if (message.type === 'connected') {
           setIsPaired(true);
           addLog('Mobile device connected successfully!');
           playBeep(880, 0.12);
@@ -130,39 +131,36 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
           return;
         }
 
-        // Process actual input data from mobile
-        const { type, value } = payload;
-        
-        switch (type) {
+        switch (message.type) {
           case 'morse':
-            setMorseBuffer(value || '');
+            setMorseBuffer(message.value);
             break;
 
           case 'char':
-            if (value === ' ') {
+            if (message.value === ' ') {
               setAccumulatedText((prev) => (prev ? `${prev} ` : ' '));
             } else {
-              setSpelledWord((prev) => prev + value);
+              setSpelledWord((prev) => prev + message.value);
             }
-            addLog(`Received character input: "${value}"`);
+            addLog(`Received character input: "${message.value}"`);
             break;
 
           case 'word':
-            if (value) {
+            if (message.value) {
               setAccumulatedText((prev) => {
                 const cleaned = prev ? prev.trim() : '';
-                return cleaned ? `${cleaned} ${value}` : value;
+                return cleaned ? `${cleaned} ${message.value}` : message.value;
               });
               setSpelledWord('');
-              addLog(`Received spelling word: "${value}"`);
+              addLog(`Received spelling word: "${message.value}"`);
             }
             break;
 
           case 'phrase':
-            if (value) {
-              setAccumulatedText(value);
+            if (message.value) {
+              setAccumulatedText(message.value);
               setSpelledWord('');
-              addLog(`Received complete phrase: "${value}"`);
+              addLog(`Received complete phrase: "${message.value}"`);
             }
             break;
 
@@ -184,15 +182,13 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
             break;
 
           case 'beep':
-            if (value && typeof value.freq === 'number') {
-              playBeep(value.freq, value.duration || 0.1);
-            }
+            playBeep(message.value.freq, message.value.duration ?? 0.1);
             break;
 
           case 'speak':
-            if (typeof value === 'string' && value.trim()) {
-              speakText(value);
-              addLog(`Speaking: "${value}"`);
+            if (message.value.trim()) {
+              speakText(message.value);
+              addLog(`Speaking: "${message.value}"`);
             }
             break;
 
@@ -200,12 +196,9 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
             addLog('🚨 EMERGENCY SOS RECEIVED FROM REMOTE!');
             onOpenSosRef.current();
             break;
-
-          default:
-            console.warn('Unknown remote event type:', payload);
         }
-      } catch (err) {
-        console.error('Error parsing SSE event data:', err);
+      } catch (error) {
+        console.error('Invalid remote SSE message:', error);
       }
     };
 
