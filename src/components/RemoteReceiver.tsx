@@ -4,6 +4,7 @@ import { createRemotePairingCode, fetchRemoteServerIp } from '../utils/remote-se
 import { parseRemoteStreamMessage } from '../utils/remote-events';
 import { getRemoteText, initialRemoteTextState, remoteTextReducer } from '../utils/remote-text';
 import { copyTextToClipboard } from '../utils/clipboard';
+import { buildRemotePairingUrl } from '../utils/remote-url';
 
 interface RemoteReceiverProps {
   onAddPhraseHistory: (text: string, mode: 'Blink' | 'Sign' | 'Morse' | 'TTS') => void;
@@ -235,28 +236,14 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
     }
   };
 
-  const isLocalIp = (host: string): boolean => {
-    const parts = host.split(':')[0].split('.');
-    if (parts.length === 4) {
-      const first = parseInt(parts[0], 10);
-      const second = parseInt(parts[1], 10);
-      if (first === 127 || first === 10) return true;
-      if (first === 192 && second === 168) return true;
-      if (first === 172 && second >= 16 && second <= 31) return true;
-    }
-    return false;
-  };
-
-  const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
-  const resolvedHost = isLocalhost && serverIp
-    ? `${serverIp}:${window.location.port || '3000'}`
-    : window.location.host;
-  
-  // Force HTTPS for production domains (anything that is not localhost or a private IP)
-  const isProductionDomain = !isLocalhost && !isLocalIp(resolvedHost);
-  const resolvedProtocol = isProductionDomain || resolvedHost.includes('ngrok') ? 'https:' : window.location.protocol;
-  const pairingUrl = `${resolvedProtocol}//${resolvedHost}/?remote-sender=true&code=${pairingCode}`;
+  const pairingUrl = pairingCode ? buildRemotePairingUrl({
+    hostname: window.location.hostname,
+    host: window.location.host,
+    protocol: window.location.protocol,
+    port: window.location.port,
+    serverIp,
+    code: pairingCode,
+  }) : '';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
     pairingUrl
   )}`;
