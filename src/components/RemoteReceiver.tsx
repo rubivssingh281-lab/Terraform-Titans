@@ -3,6 +3,7 @@ import { speakText, playBeep } from '../utils/sound';
 import { createRemotePairingCode, fetchRemoteServerIp } from '../utils/remote-session';
 import { parseRemoteStreamMessage } from '../utils/remote-events';
 import { getRemoteText, initialRemoteTextState, remoteTextReducer } from '../utils/remote-text';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface RemoteReceiverProps {
   onAddPhraseHistory: (text: string, mode: 'Blink' | 'Sign' | 'Morse' | 'TTS') => void;
@@ -23,6 +24,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   const { accumulatedText, spelledWord, morseBuffer } = remoteText;
   const [activeSenderMode, setActiveSenderMode] = useState<string>('Unknown');
   const [eventLogs, setEventLogs] = useState<{ id: string; msg: string; time: string }[]>([]);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const esRef = useRef<EventSource | null>(null);
   const onOpenSosRef = useRef(onOpenSos);
@@ -33,6 +35,12 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   }, [onOpenSos]);
 
   const [serverIp, setServerIp] = useState<string>('');
+
+  useEffect(() => {
+    if (copyStatus === 'idle') return;
+    const timer = setTimeout(() => setCopyStatus('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
 
   // Generate pairing code and fetch network info on mount
   useEffect(() => {
@@ -212,12 +220,19 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
     playBeep(400, 0.15);
   };
 
-  const handleCopyToClipboard = () => {
+  const handleCopyToClipboard = async () => {
     const fullText = getRemoteText(remoteText);
     if (!fullText) return;
-    navigator.clipboard.writeText(fullText);
-    addLog('Copied text to clipboard.');
-    playBeep(900, 0.08);
+    try {
+      await copyTextToClipboard(fullText, navigator.clipboard);
+      setCopyStatus('copied');
+      addLog('Copied text to clipboard.');
+      playBeep(900, 0.08);
+    } catch (error) {
+      console.warn('Could not copy remote receiver text:', error);
+      setCopyStatus('failed');
+      addLog('Clipboard copy failed. Check browser permissions and try again.');
+    }
   };
 
   const isLocalIp = (host: string): boolean => {
@@ -386,11 +401,19 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
               <button
                 onClick={handleCopyToClipboard}
                 disabled={!accumulatedText && !spelledWord}
-                className="bg-[#E6DDC9] hover:bg-[#DED4BE] disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 font-mono-code text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
+                aria-label={copyStatus === 'copied' ? 'Copied to clipboard' : copyStatus === 'failed' ? 'Copy failed' : 'Copy receiver text'}
+                className={`bg-[#E6DDC9] hover:bg-[#DED4BE] disabled:opacity-40 disabled:cursor-not-allowed font-mono-code text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95 ${
+                  copyStatus === 'failed' ? 'text-rose-700' : copyStatus === 'copied' ? 'text-emerald-700' : 'text-slate-800'
+                }`}
               >
-                <span className="material-symbols-outlined text-sm">content_copy</span>
-                Copy
+                <span className="material-symbols-outlined text-sm">
+                  {copyStatus === 'copied' ? 'check' : copyStatus === 'failed' ? 'error' : 'content_copy'}
+                </span>
+                {copyStatus === 'copied' ? 'Copied' : copyStatus === 'failed' ? 'Copy failed' : 'Copy'}
               </button>
+              <span className="sr-only" aria-live="polite">
+                {copyStatus === 'copied' ? 'Text copied to clipboard.' : copyStatus === 'failed' ? 'Could not copy text to clipboard.' : ''}
+              </span>
               <button
                 onClick={handleSaveToHistory}
                 disabled={!accumulatedText && !spelledWord}
