@@ -71,6 +71,10 @@ Miniproject-main/
 │   │   ├── morse-tap.ts          # Tap-duration model inference
 │   │   ├── sound.ts              # beeps + speech synthesis
 │   │   ├── remote.ts             # remote-event helper
+│   │   ├── remote-session.ts     # pairing session API and response validation
+│   │   ├── remote-events.ts      # typed Server-Sent Event payload validation
+│   │   ├── remote-text.ts        # deterministic remote receiver text reducer
+│   │   ├── remote-url.ts         # local and public pairing link construction
 │   │   └── quick-phrases.ts      # Validated quick-phrase API client and parser
 │   ├── data/                     # On-device model weights (JSON)
 │       ├── blink_model_weights.json
@@ -84,7 +88,11 @@ Miniproject-main/
 │   ├── keyboard.test.ts          # Switch-key focus regression tests
 │   ├── clipboard.test.ts         # Clipboard write and failure tests
 │   ├── morse-tap.test.ts         # Tap classifier and duration-boundary tests
-│   └── quick-phrases.test.ts     # API response validation and insertion behavior
+│   ├── quick-phrases.test.ts     # API response validation and insertion behavior
+│   ├── remote-session.test.ts    # Pairing setup response validation
+│   ├── remote-events.test.ts     # Server-Sent Event payload validation
+│   ├── remote-text.test.ts       # Remote transcript state transitions
+│   └── remote-url.test.ts        # Pairing URL host and protocol cases
 ├── server.ts                     # Express API (auth, phrases, SOS, remote SSE, AI)
 ├── database.ts                   # SQLite schema + queries
 ├── index.html                    # HTML entry (fonts, root div)
@@ -115,10 +123,11 @@ echolytix.db*          # local SQLite database + WAL/SHM
 - **Client → API:** components `fetch('/api/...')`; the same server answers.
 - **Vision:** components lazy-load MediaPipe from `public/wasm`, run landmarkers on the
   webcam, and classify locally — no video leaves the browser.
-- **Signal validation:** `npm test` runs deterministic blink, Morse, keyboard,
-  clipboard, tap-model, and quick-phrase unit tests, Netlify redirect tests, and
-  the production API smoke test. Run the focused suites with
-  `npx tsx --test tests/blink.test.ts tests/morse.test.ts tests/keyboard.test.ts tests/clipboard.test.ts tests/morse-tap.test.ts tests/quick-phrases.test.ts`.
+- **Signal and remote-session validation:** `npm test` runs deterministic blink,
+  Morse, keyboard, clipboard, tap-model, quick-phrase, and remote-session unit
+  tests, Netlify redirect tests, and the production API smoke test. Run the
+  focused remote suites with
+  `npx tsx --test tests/remote-session.test.ts tests/remote-events.test.ts tests/remote-text.test.ts tests/remote-url.test.ts`.
 
 ## Cybersecurity & Threat Mitigation Architecture
 
