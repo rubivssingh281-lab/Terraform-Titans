@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useReducer } from 'react';
 import { speakText, playBeep } from '../utils/sound';
 import { createRemotePairingCode, fetchRemoteServerIp } from '../utils/remote-session';
 import { parseRemoteStreamMessage } from '../utils/remote-events';
+import { getRemoteText, initialRemoteTextState, remoteTextReducer } from '../utils/remote-text';
 
 interface RemoteReceiverProps {
   onAddPhraseHistory: (text: string, mode: 'Blink' | 'Sign' | 'Morse' | 'TTS') => void;
@@ -18,9 +19,8 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   // Receivers and text containers
-  const [accumulatedText, setAccumulatedText] = useState<string>('');
-  const [spelledWord, setSpelledWord] = useState<string>('');
-  const [morseBuffer, setMorseBuffer] = useState<string>('');
+  const [remoteText, dispatchRemoteText] = useReducer(remoteTextReducer, initialRemoteTextState);
+  const { accumulatedText, spelledWord, morseBuffer } = remoteText;
   const [activeSenderMode, setActiveSenderMode] = useState<string>('Unknown');
   const [eventLogs, setEventLogs] = useState<{ id: string; msg: string; time: string }[]>([]);
 
@@ -133,51 +133,35 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
 
         switch (message.type) {
           case 'morse':
-            setMorseBuffer(message.value);
+            dispatchRemoteText({ type: 'morse', value: message.value });
             break;
 
           case 'char':
-            if (message.value === ' ') {
-              setAccumulatedText((prev) => (prev ? `${prev} ` : ' '));
-            } else {
-              setSpelledWord((prev) => prev + message.value);
-            }
+            dispatchRemoteText({ type: 'char', value: message.value });
             addLog(`Received character input: "${message.value}"`);
             break;
 
           case 'word':
             if (message.value) {
-              setAccumulatedText((prev) => {
-                const cleaned = prev ? prev.trim() : '';
-                return cleaned ? `${cleaned} ${message.value}` : message.value;
-              });
-              setSpelledWord('');
+              dispatchRemoteText({ type: 'word', value: message.value });
               addLog(`Received spelling word: "${message.value}"`);
             }
             break;
 
           case 'phrase':
             if (message.value) {
-              setAccumulatedText(message.value);
-              setSpelledWord('');
+              dispatchRemoteText({ type: 'phrase', value: message.value });
               addLog(`Received complete phrase: "${message.value}"`);
             }
             break;
 
           case 'clear':
-            setAccumulatedText('');
-            setSpelledWord('');
-            setMorseBuffer('');
+            dispatchRemoteText({ type: 'clear' });
             addLog('Received remote CLEAR action.');
             break;
 
           case 'backspace':
-            setSpelledWord((prev) => {
-              if (prev.length > 0) return prev.slice(0, -1);
-              // If spelling word empty, delete last char from accumulated text
-              setAccumulatedText((t) => (t.length > 0 ? t.slice(0, -1) : ''));
-              return '';
-            });
+            dispatchRemoteText({ type: 'backspace' });
             addLog('Received remote BACKSPACE action.');
             break;
 
@@ -208,14 +192,14 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   }, [pairingCode]);
 
   const handleSpeakAccumulated = () => {
-    const textToSpeak = [accumulatedText, spelledWord].filter(Boolean).join(' ').trim();
+    const textToSpeak = getRemoteText(remoteText);
     if (!textToSpeak) return;
     speakText(textToSpeak);
     addLog(`Speaking (manual): "${textToSpeak}"`);
   };
 
   const handleSaveToHistory = () => {
-    const fullText = [accumulatedText, spelledWord].filter(Boolean).join(' ').trim();
+    const fullText = getRemoteText(remoteText);
     if (!fullText) return;
     onAddPhraseHistory(`"${fullText}"`, 'Blink');
     addLog('Saved current sentence to local phrase history.');
@@ -223,15 +207,13 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   };
 
   const handleClearLocal = () => {
-    setAccumulatedText('');
-    setSpelledWord('');
-    setMorseBuffer('');
+    dispatchRemoteText({ type: 'clear' });
     addLog('Cleared local text container.');
     playBeep(400, 0.15);
   };
 
   const handleCopyToClipboard = () => {
-    const fullText = [accumulatedText, spelledWord].filter(Boolean).join(' ').trim();
+    const fullText = getRemoteText(remoteText);
     if (!fullText) return;
     navigator.clipboard.writeText(fullText);
     addLog('Copied text to clipboard.');
