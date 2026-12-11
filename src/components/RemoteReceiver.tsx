@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { speakText, playBeep } from '../utils/sound';
+import { createRemotePairingCode, fetchRemoteServerIp } from '../utils/remote-session';
 
 interface RemoteReceiverProps {
   onAddPhraseHistory: (text: string, mode: 'Blink' | 'Sign' | 'Morse' | 'TTS') => void;
@@ -35,42 +36,41 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
   // Generate pairing code and fetch network info on mount
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     setLoadingCode(true);
     setErrorMessage('');
 
-    fetch('/api/remote/session/create', { method: 'POST' })
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to create pairing session');
-        return res.json();
-      })
-      .then((data) => {
+    createRemotePairingCode(fetch, controller.signal)
+      .then((code) => {
         if (active) {
-          setPairingCode(data.code);
+          setPairingCode(code);
           setLoadingCode(false);
         }
       })
-      .catch((err) => {
-        console.error(err);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error('Could not generate remote pairing session:', error);
         if (active) {
           setErrorMessage('Could not generate pairing session. Please check your connection.');
           setLoadingCode(false);
         }
       });
 
-    fetch('/api/remote/session/info')
-      .then(res => {
-        if (res.ok) return res.json();
-        throw new Error();
-      })
-      .then(data => {
-        if (active && data.ips && data.ips.length > 0) {
-          setServerIp(data.ips[0]);
+    fetchRemoteServerIp(fetch, controller.signal)
+      .then((ip) => {
+        if (active && ip) {
+          setServerIp(ip);
         }
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn('Could not load local network address for pairing:', error);
+        }
+      });
 
     return () => {
       active = false;
+      controller.abort();
       if (esRef.current) {
         esRef.current.close();
       }
