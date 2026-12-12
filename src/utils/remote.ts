@@ -1,25 +1,36 @@
-/**
- * Dispatches a POST request to the Echolytix server to send an input event
- * from the mobile device to the paired laptop receiver.
- */
-export const sendRemoteEvent = async (
+export interface RemoteEventValues {
+  connected: boolean;
+  char: string;
+  word: string;
+  phrase: string;
+  speak: string;
+  morse: string;
+  beep: { freq: number; duration?: number };
+  sos: string;
+  clear: string;
+  backspace: string;
+}
+
+export type RemoteEventType = keyof RemoteEventValues;
+
+export async function sendRemoteEvent<T extends RemoteEventType>(
   code: string | undefined,
-  type: 'morse' | 'char' | 'word' | 'phrase' | 'clear' | 'backspace' | 'beep' | 'speak' | 'sos' | 'connected',
-  value: any
-): Promise<void> => {
+  type: T,
+  value: RemoteEventValues[T],
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
   if (!code) return;
+
   try {
-    const res = await fetch('/api/remote/session/send', {
+    const response = await fetcher('/api/remote/session/send', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, type, value }),
     });
-    if (!res.ok) {
-      console.warn(`Remote event sending failed: ${res.statusText}`);
+    if (!response.ok) {
+      console.warn(`Remote event sending failed: HTTP ${response.status}`);
     }
-  } catch (err) {
-    console.warn('Failed to send remote event:', err);
+  } catch (error) {
+    console.warn('Failed to send remote event:', error);
   }
-};
+}
