@@ -1,5 +1,6 @@
 export interface RemoteEventValues {
   connected: boolean;
+  heartbeat: boolean;
   char: string;
   word: string;
   phrase: string;

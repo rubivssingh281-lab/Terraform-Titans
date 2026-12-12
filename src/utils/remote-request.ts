@@ -41,6 +41,15 @@ export function parseRemoteEventRequest(payload: unknown): RemoteEventParseResul
       event: { code: payload.code, type: 'connected', value: payload.value },
     };
   }
+  if (payload.type === 'heartbeat') {
+    if (payload.value !== true) {
+      return { ok: false, error: 'Heartbeat events require a true value.' };
+    }
+    return {
+      ok: true,
+      event: { code: payload.code, type: 'heartbeat', value: true },
+    };
+  }
   if (isTextEvent(payload.type)) {
     if (typeof payload.value !== 'string' || payload.value.length > 500) {
       return { ok: false, error: `${payload.type} events require a string of at most 500 characters.` };

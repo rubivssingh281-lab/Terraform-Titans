@@ -39,3 +39,11 @@ test('remote request parser bounds beep settings', () => {
     assert.equal(parseRemoteEventRequest({ code: '123456', type: 'beep', value }).ok, false);
   }
 });
+
+test('remote request parser accepts only affirmative heartbeat events', () => {
+  assert.deepEqual(
+    parseRemoteEventRequest({ code: '123456', type: 'heartbeat', value: true }),
+    { ok: true, event: { code: '123456', type: 'heartbeat', value: true } },
+  );
+  assert.equal(parseRemoteEventRequest({ code: '123456', type: 'heartbeat', value: false }).ok, false);
+});

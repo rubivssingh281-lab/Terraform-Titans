@@ -7,6 +7,7 @@ test('remote stream parser accepts supported connection and communication events
     { type: 'ping' },
     { type: 'status', connected: true },
     { type: 'connected', value: true },
+    { type: 'connected', value: false },
     { type: 'morse', value: '· —' },
     { type: 'char', value: 'A' },
     { type: 'word', value: 'HELP' },

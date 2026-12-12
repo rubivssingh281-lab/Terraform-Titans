@@ -53,6 +53,7 @@ import {
 } from "./database.ts";
 import completionModel from "./src/data/completion_model.json";
 import { parseRemoteEventRequest } from "./src/utils/remote-request.ts";
+import { isRemoteDeviceConnected } from "./src/utils/remote-presence.ts";
 
 // Initialize Database schema & default data
 initDatabase();
@@ -1230,10 +1231,31 @@ interface RemoteSession {
   createdAt: number;
   laptopRes?: any;
   deviceConnected: boolean;
+  lastDeviceActivityAt?: number;
 }
 
 const remoteSessions = new Map<string, RemoteSession>();
 const MAX_REMOTE_SESSIONS = 1000;
+
+function sendRemoteStreamEvent(session: RemoteSession, event: object): void {
+  if (!session.laptopRes) return;
+  try {
+    session.laptopRes.write(`data: ${JSON.stringify(event)}\n\n`);
+  } catch (error) {
+    console.warn("Could not write to remote session stream:", error);
+    session.laptopRes = undefined;
+  }
+}
+
+const remotePresenceTimer = setInterval(() => {
+  for (const session of remoteSessions.values()) {
+    if (session.deviceConnected && !isRemoteDeviceConnected(session)) {
+      session.deviceConnected = false;
+      sendRemoteStreamEvent(session, { type: "status", connected: false });
+    }
+  }
+}, 15000);
+if (remotePresenceTimer.unref) remotePresenceTimer.unref();
 
 // Cleanup stale sessions every 10 minutes (remove after 2 hours)
 const remoteCleanupTimer = setInterval(() => {
@@ -1314,7 +1336,10 @@ app.get("/api/remote/session/validate", (req, res) => {
       return res.status(404).json({ error: "Pairing code invalid or expired" });
     }
 
-    return res.json({ success: true, deviceConnected: session.deviceConnected });
+    return res.json({
+      success: true,
+      deviceConnected: isRemoteDeviceConnected(session),
+    });
   } catch (err) {
     console.error("Error validating remote session:", err);
     return res.status(500).json({ error: "Failed to validate session" });
@@ -1349,15 +1374,14 @@ app.get("/api/remote/session/stream", (req, res) => {
   session.laptopRes = res;
 
   // Send current connection status
-  res.write(`data: ${JSON.stringify({ type: "status", connected: session.deviceConnected })}\n\n`);
+  sendRemoteStreamEvent(session, {
+    type: "status",
+    connected: isRemoteDeviceConnected(session),
+  });
 
   // Setup keep-alive ping
   const pingInterval = setInterval(() => {
-    try {
-      res.write(`data: ${JSON.stringify({ type: "ping" })}\n\n`);
-    } catch (e) {
-      clearInterval(pingInterval);
-    }
+    sendRemoteStreamEvent(session, { type: "ping" });
   }, 20000);
   if (pingInterval.unref) pingInterval.unref();
 
@@ -1384,13 +1408,20 @@ app.post("/api/remote/session/send", (req, res) => {
 
     if (type === "connected") {
       session.deviceConnected = value;
+      session.lastDeviceActivityAt = value ? Date.now() : undefined;
+    } else if (type === "heartbeat") {
+      const wasConnected = isRemoteDeviceConnected(session);
+      session.deviceConnected = true;
+      session.lastDeviceActivityAt = Date.now();
+      if (!wasConnected) {
+        sendRemoteStreamEvent(session, { type: "status", connected: true });
+      }
+      return res.json({ success: true });
     }
 
     const safeValue = typeof value === "string" ? sanitizeText(value, 500) : value;
 
-    if (session.laptopRes) {
-      session.laptopRes.write(`data: ${JSON.stringify({ type, value: safeValue })}\n\n`);
-    }
+    sendRemoteStreamEvent(session, { type, value: safeValue });
 
     return res.json({ success: true });
   } catch (err) {
