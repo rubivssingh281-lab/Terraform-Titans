@@ -50,6 +50,7 @@ Built with a commitment to **privacy and performance**, all visual processing is
 ### Remote Mode & Emergency SOS
 - **Core Technology**: Server-Sent Events (SSE) via Express.
 - **Operation**: A built-in SOS system that triggers loud alarms and logs emergency events. The **Remote Mode** establishes an asymmetric communication bridge, allowing patients to type on a localized screen while caregivers receive messages remotely in real time on a mobile interface.
+- **Connection lifecycle**: The sender sends a heartbeat every 20 seconds while paired. If no activity arrives for 60 seconds, the receiver marks the device disconnected; reconnecting heartbeats restore its live status. Remote event payloads are validated before they are forwarded over SSE.
 
 ### Profile State & History Management
 - **Core Technology**: RESTful API on Express 4 + SQLite.
