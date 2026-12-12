@@ -52,6 +52,7 @@ import {
   closeDatabase
 } from "./database.ts";
 import completionModel from "./src/data/completion_model.json";
+import { parseRemoteEventRequest } from "./src/utils/remote-request.ts";
 
 // Initialize Database schema & default data
 initDatabase();
@@ -1233,18 +1234,6 @@ interface RemoteSession {
 
 const remoteSessions = new Map<string, RemoteSession>();
 const MAX_REMOTE_SESSIONS = 1000;
-const ALLOWED_REMOTE_EVENT_TYPES = new Set([
-  "connected",
-  "char",
-  "word",
-  "phrase",
-  "speak",
-  "morse",
-  "beep",
-  "sos",
-  "clear",
-  "backspace"
-]);
 
 // Cleanup stale sessions every 10 minutes (remove after 2 hours)
 const remoteCleanupTimer = setInterval(() => {
@@ -1382,13 +1371,11 @@ app.get("/api/remote/session/stream", (req, res) => {
 
 app.post("/api/remote/session/send", (req, res) => {
   try {
-    const { code, type, value } = req.body;
-    if (!code || typeof code !== "string" || !type || typeof type !== "string") {
-      return res.status(400).json({ error: "Code and type are required" });
+    const parsed = parseRemoteEventRequest(req.body);
+    if (parsed.ok === false) {
+      return res.status(400).json({ error: parsed.error });
     }
-    if (!ALLOWED_REMOTE_EVENT_TYPES.has(type)) {
-      return res.status(400).json({ error: "Unsupported remote event type" });
-    }
+    const { code, type, value } = parsed.event;
 
     const session = remoteSessions.get(code);
     if (!session) {
@@ -1396,7 +1383,7 @@ app.post("/api/remote/session/send", (req, res) => {
     }
 
     if (type === "connected") {
-      session.deviceConnected = true;
+      session.deviceConnected = value;
     }
 
     const safeValue = typeof value === "string" ? sanitizeText(value, 500) : value;

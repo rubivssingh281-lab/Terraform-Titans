@@ -214,12 +214,18 @@ async function main() {
 
     const badEvent = await api('POST', '/api/remote/session/send', { code, type: 'invalid_event_type', value: 'x' });
     assert(badEvent.status === 400, `unsupported event type should 400, got ${badEvent.status}`);
+    const malformedEvent = await api('POST', '/api/remote/session/send', { code, type: 'beep', value: { freq: 999999 } });
+    assert(malformedEvent.status === 400, `invalid beep payload should 400, got ${malformedEvent.status}`);
 
     const sent = await api('POST', '/api/remote/session/send', { code, type: 'char', value: 'Z' });
     assert(sent.status === 200, `send HTTP ${sent.status}`);
     const got = await readUntil(reader, (b) => b.includes('"value":"Z"'), 5000);
+    const disconnected = await api('POST', '/api/remote/session/send', { code, type: 'connected', value: false });
+    assert(disconnected.status === 200, `disconnect event HTTP ${disconnected.status}`);
+    const status = await api('GET', `/api/remote/session/validate?code=${code}`);
     controller.abort();
     assert(got.includes('"value":"Z"'), 'sent event was not received on the stream');
+    assert(status.data.deviceConnected === false, 'disconnect event should clear connected status');
   });
 
   // ---------- Authentication ----------
