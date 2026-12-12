@@ -116,6 +116,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
 
     es.onerror = () => {
       console.warn('SSE stream encountered an error, retrying...');
+      setIsPaired(false);
       addLog('Stream network reconnecting...');
     };
 
