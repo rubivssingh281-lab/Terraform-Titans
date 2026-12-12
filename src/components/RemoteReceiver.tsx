@@ -133,10 +133,12 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
         }
 
         if (message.type === 'connected') {
-          setIsPaired(true);
-          addLog('Mobile device connected successfully!');
-          playBeep(880, 0.12);
-          setTimeout(() => playBeep(1200, 0.12), 100);
+          setIsPaired(message.connected);
+          addLog(message.connected ? 'Mobile device connected successfully!' : 'Mobile device disconnected.');
+          if (message.connected) {
+            playBeep(880, 0.12);
+            setTimeout(() => playBeep(1200, 0.12), 100);
+          }
           return;
         }
 

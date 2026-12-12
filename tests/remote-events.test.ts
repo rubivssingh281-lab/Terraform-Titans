@@ -6,7 +6,7 @@ test('remote stream parser accepts supported connection and communication events
   const messages = [
     { type: 'ping' },
     { type: 'status', connected: true },
-    { type: 'connected' },
+    { type: 'connected', value: true },
     { type: 'morse', value: '· —' },
     { type: 'char', value: 'A' },
     { type: 'word', value: 'HELP' },
@@ -19,7 +19,10 @@ test('remote stream parser accepts supported connection and communication events
   ];
 
   for (const message of messages) {
-    assert.deepEqual(parseRemoteStreamMessage(JSON.stringify(message)), message);
+    const expected = message.type === 'connected'
+      ? { type: 'connected', connected: message.value }
+      : message;
+    assert.deepEqual(parseRemoteStreamMessage(JSON.stringify(message)), expected);
   }
 });
 
@@ -30,9 +33,11 @@ test('remote stream parser rejects malformed, oversized, and unknown messages', 
     JSON.stringify({}),
     JSON.stringify({ type: 'mystery', value: 'data' }),
     JSON.stringify({ type: 'status', connected: 'yes' }),
+    JSON.stringify({ type: 'connected', value: 'yes' }),
     JSON.stringify({ type: 'char', value: 1 }),
     JSON.stringify({ type: 'word', value: 'x'.repeat(501) }),
     JSON.stringify({ type: 'beep', value: { freq: Number.NaN } }),
+    JSON.stringify({ type: 'beep', value: { freq: 20001 } }),
     JSON.stringify({ type: 'beep', value: { freq: 500, duration: -1 } }),
   ]) {
     assert.throws(() => parseRemoteStreamMessage(message));

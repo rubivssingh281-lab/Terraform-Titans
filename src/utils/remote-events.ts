@@ -1,7 +1,7 @@
 export type RemoteStreamMessage =
   | { type: 'ping' }
   | { type: 'status'; connected: boolean }
-  | { type: 'connected' }
+  | { type: 'connected'; connected: boolean }
   | { type: 'morse'; value: string }
   | { type: 'char'; value: string }
   | { type: 'word'; value: string }
@@ -38,7 +38,10 @@ export function parseRemoteStreamMessage(data: string): RemoteStreamMessage {
       }
       return { type: 'status', connected: payload.connected };
     case 'connected':
-      return { type: 'connected' };
+      if (typeof payload.value !== 'boolean') {
+        throw new TypeError('Remote connection event must contain a connection state.');
+      }
+      return { type: 'connected', connected: payload.value };
     case 'morse':
     case 'char':
     case 'word':
@@ -53,11 +56,13 @@ export function parseRemoteStreamMessage(data: string): RemoteStreamMessage {
       if (!isRecord(payload.value)
         || typeof payload.value.freq !== 'number'
         || !Number.isFinite(payload.value.freq)
-        || payload.value.freq < 0
+        || payload.value.freq < 20
+        || payload.value.freq > 20000
         || (payload.value.duration !== undefined
           && (typeof payload.value.duration !== 'number'
             || !Number.isFinite(payload.value.duration)
-            || payload.value.duration < 0))) {
+            || payload.value.duration < 0
+            || payload.value.duration > 5))) {
         throw new TypeError('Remote beep event contains invalid audio settings.');
       }
       return {

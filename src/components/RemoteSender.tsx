@@ -23,6 +23,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
   // Validate the pairing code on mount
   useEffect(() => {
     let active = true;
+    let connected = false;
     setIsValidating(true);
     setErrorMessage('');
 
@@ -34,6 +35,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
       .then((data) => {
         if (active) {
           if (data.success) {
+            connected = true;
             setIsCodeValid(true);
             setIsValidating(false);
             // Notify laptop receiver that we are connected!
@@ -55,6 +57,9 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
 
     return () => {
       active = false;
+      if (connected) {
+        sendRemoteEvent(code, 'connected', false);
+      }
     };
   }, [code]);
 
