@@ -24,6 +24,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
   useEffect(() => {
     let active = true;
     let connected = false;
+    let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
     setIsValidating(true);
     setErrorMessage('');
 
@@ -40,6 +41,9 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
             setIsValidating(false);
             // Notify laptop receiver that we are connected!
             sendRemoteEvent(code, 'connected', true);
+            heartbeatTimer = setInterval(() => {
+              sendRemoteEvent(code, 'heartbeat', true);
+            }, 20000);
             playBeep(880, 0.15);
           } else {
             throw new Error('Pairing session code invalid or expired');
@@ -57,6 +61,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
 
     return () => {
       active = false;
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (connected) {
         sendRemoteEvent(code, 'connected', false);
       }

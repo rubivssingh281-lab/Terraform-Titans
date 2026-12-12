@@ -212,6 +212,11 @@ async function main() {
     const reader = stream.body.getReader();
     await readUntil(reader, (b) => b.includes('"type":"status"'), 5000);
 
+    const connected = await api('POST', '/api/remote/session/send', { code, type: 'connected', value: true });
+    assert(connected.status === 200, `connect event HTTP ${connected.status}`);
+    const connectEvent = await readUntil(reader, (b) => b.includes('"type":"connected","value":true'), 5000);
+    assert(connectEvent.includes('"type":"connected","value":true'), 'connected event was not received on the stream');
+
     const badEvent = await api('POST', '/api/remote/session/send', { code, type: 'invalid_event_type', value: 'x' });
     assert(badEvent.status === 400, `unsupported event type should 400, got ${badEvent.status}`);
     const malformedEvent = await api('POST', '/api/remote/session/send', { code, type: 'beep', value: { freq: 999999 } });
@@ -220,6 +225,10 @@ async function main() {
     const sent = await api('POST', '/api/remote/session/send', { code, type: 'char', value: 'Z' });
     assert(sent.status === 200, `send HTTP ${sent.status}`);
     const got = await readUntil(reader, (b) => b.includes('"value":"Z"'), 5000);
+    const heartbeat = await api('POST', '/api/remote/session/send', { code, type: 'heartbeat', value: true });
+    assert(heartbeat.status === 200, `heartbeat HTTP ${heartbeat.status}`);
+    const activeStatus = await api('GET', `/api/remote/session/validate?code=${code}`);
+    assert(activeStatus.data.deviceConnected === true, 'heartbeat should preserve active connection status');
     const disconnected = await api('POST', '/api/remote/session/send', { code, type: 'connected', value: false });
     assert(disconnected.status === 200, `disconnect event HTTP ${disconnected.status}`);
     const status = await api('GET', `/api/remote/session/validate?code=${code}`);
