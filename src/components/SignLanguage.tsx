@@ -293,9 +293,10 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
         setCameraError('The camera connection was interrupted. Reconnect the camera or choose another camera.');
         setCameraStatus('failed');
       });
+      if (stream !== cameraStream) return;
       try {
         await video.play();
-        if (active) setCameraStatus('ready');
+        if (active && stream === cameraStream) setCameraStatus('ready');
       } catch (error) {
         removeTrackEndListener?.();
         removeTrackEndListener = null;

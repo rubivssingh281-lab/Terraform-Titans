@@ -256,9 +256,10 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         setCameraError('The camera connection was interrupted. Reconnect the camera or retry webcam mode.');
         setCameraStatus('failed');
       });
+      if (stream !== cameraStream) return;
       try {
         await video.play();
-        if (active) setCameraStatus('ready');
+        if (active && stream === cameraStream) setCameraStatus('ready');
       } catch (error) {
         console.error('Blink webcam playback failed:', error);
         removeTrackEndListener?.();
