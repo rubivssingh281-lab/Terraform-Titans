@@ -8,7 +8,7 @@ import {
   type EyeLandmark,
 } from '../src/utils/blink.ts';
 import { predictBlink } from '../src/utils/blink-model.ts';
-import { requestCameraStream } from '../src/utils/camera.ts';
+import { getCameraConstraints, requestCameraStream } from '../src/utils/camera.ts';
 import {
   createBlinkEpisodeState,
   updateBlinkEpisode,
@@ -110,6 +110,14 @@ test('camera request retries progressively and returns the first successful stre
   assert.equal(result, stream);
   assert.equal(attempts.length, 3);
   assert.deepEqual(retries, [2, 3]);
+});
+
+test('camera constraints honor the requested facing mode before broad fallback', () => {
+  assert.deepEqual(getCameraConstraints('environment'), [
+    { video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } } },
+    { video: { facingMode: 'environment' } },
+    { video: true },
+  ]);
 });
 
 test('camera request surfaces the final permission or device error', async () => {
