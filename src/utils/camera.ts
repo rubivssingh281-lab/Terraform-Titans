@@ -1,5 +1,28 @@
 export type CameraFacingMode = 'user' | 'environment';
 
+export function watchCameraTrackEnd(
+  stream: MediaStream,
+  onEnded: () => void,
+): () => void {
+  const tracks = stream.getVideoTracks();
+  let notified = false;
+  const handleEnded = () => {
+    if (notified) return;
+    notified = true;
+    onEnded();
+  };
+
+  if (tracks.some((track) => track.readyState === 'ended')) {
+    handleEnded();
+    return () => undefined;
+  }
+
+  tracks.forEach((track) => track.addEventListener('ended', handleEnded, { once: true }));
+  return () => {
+    tracks.forEach((track) => track.removeEventListener('ended', handleEnded));
+  };
+}
+
 export function releaseCameraStream(
   video: Pick<HTMLVideoElement, 'srcObject'> | null,
   stream: MediaStream,

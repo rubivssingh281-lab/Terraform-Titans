@@ -4,7 +4,12 @@ import { speakText, playBeep } from '../utils/sound';
 import { sendRemoteEvent } from '../utils/remote';
 import { classifyGesture, FingerStates } from '../utils/gesture';
 import { HandGlyph, GESTURE_GLYPHS } from './HandGlyph';
-import { getCameraErrorMessage, releaseCameraStream, requestCameraStream } from '../utils/camera';
+import {
+  getCameraErrorMessage,
+  releaseCameraStream,
+  requestCameraStream,
+  watchCameraTrackEnd,
+} from '../utils/camera';
 
 const EMPTY_FINGERS: FingerStates = { thumb: false, index: false, middle: false, ring: false, pinky: false };
 const FINGER_LABELS: { key: keyof FingerStates; label: string }[] = [
@@ -242,6 +247,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
 
     let active = true;
     let stream: MediaStream | null = null;
+    let removeTrackEndListener: (() => void) | null = null;
     if (!navigator.mediaDevices?.getUserMedia) {
       setErrorDetails('Camera access is not supported by this browser. Use a secure HTTPS origin and allow camera permissions.');
       setModelStatus('failed');
@@ -271,9 +277,18 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
 
       stream = cameraStream;
       video.srcObject = cameraStream;
+      removeTrackEndListener = watchCameraTrackEnd(cameraStream, () => {
+        if (!active) return;
+        releaseCameraStream(video, cameraStream);
+        stream = null;
+        setErrorDetails('The camera connection was interrupted. Reconnect the camera or choose another camera.');
+        setModelStatus('failed');
+      });
       try {
         await video.play();
       } catch (error) {
+        removeTrackEndListener?.();
+        removeTrackEndListener = null;
         releaseCameraStream(video, cameraStream);
         stream = null;
         if (!active) return;
@@ -294,6 +309,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
 
     return () => {
       active = false;
+      removeTrackEndListener?.();
       if (stream) releaseCameraStream(videoRef.current, stream);
     };
   }, [useRealWebcam, cameraFacing]);

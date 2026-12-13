@@ -11,7 +11,12 @@ import {
   updateAdaptiveBaseline,
 } from '../utils/blink';
 import { predictBlink } from '../utils/blink-model';
-import { getCameraErrorMessage, releaseCameraStream, requestCameraStream } from '../utils/camera';
+import {
+  getCameraErrorMessage,
+  releaseCameraStream,
+  requestCameraStream,
+  watchCameraTrackEnd,
+} from '../utils/camera';
 import { createBlinkEpisodeState, updateBlinkEpisode } from '../utils/blink-episodes';
 
 interface BlinkToTextProps {
@@ -205,6 +210,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
     let active = true;
     let stream: MediaStream | null = null;
+    let removeTrackEndListener: (() => void) | null = null;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorDetails('Camera access is unavailable. Use a supported browser on a secure HTTPS origin and allow camera permissions.');
@@ -234,10 +240,19 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
       stream = cameraStream;
       video.srcObject = cameraStream;
+      removeTrackEndListener = watchCameraTrackEnd(cameraStream, () => {
+        if (!active) return;
+        releaseCameraStream(video, cameraStream);
+        stream = null;
+        setErrorDetails('The camera connection was interrupted. Reconnect the camera or retry webcam mode.');
+        setModelStatus('failed');
+      });
       try {
         await video.play();
       } catch (error) {
         console.error('Blink webcam playback failed:', error);
+        removeTrackEndListener?.();
+        removeTrackEndListener = null;
         releaseCameraStream(video, cameraStream);
         if (!active) return;
         setErrorDetails('The camera is available, but video playback could not start. Check browser playback permissions and retry webcam mode.');
@@ -257,6 +272,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
     return () => {
       active = false;
+      removeTrackEndListener?.();
       if (stream) {
         releaseCameraStream(videoRef.current, stream);
       }
