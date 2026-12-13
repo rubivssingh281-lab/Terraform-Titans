@@ -42,6 +42,8 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
   const [commitProgress, setCommitProgress] = useState<number>(0);
   const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [errorDetails, setErrorDetails] = useState<string>('');
+  const [cameraStatus, setCameraStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  const [cameraError, setCameraError] = useState<string>('');
 
   // Real-time Neural tracking states
   const [blinkProbabilities, setBlinkProbabilities] = useState<Record<string, number>>({});
@@ -206,15 +208,21 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
   // Webcam stream lifecycle
   useEffect(() => {
-    if (!useRealWebcam) return;
+    if (!useRealWebcam) {
+      setCameraStatus('idle');
+      setCameraError('');
+      return;
+    }
 
     let active = true;
     let stream: MediaStream | null = null;
     let removeTrackEndListener: (() => void) | null = null;
+    setCameraStatus('loading');
+    setCameraError('');
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setErrorDetails('Camera access is unavailable. Use a supported browser on a secure HTTPS origin and allow camera permissions.');
-      setModelStatus('failed');
+      setCameraError('Camera access is unavailable. Use a supported browser on a secure HTTPS origin and allow camera permissions.');
+      setCameraStatus('failed');
       return;
     }
 
@@ -233,8 +241,8 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       const video = videoRef.current;
       if (!video) {
         releaseCameraStream(null, cameraStream);
-        setErrorDetails('The camera started, but the video preview is not available. Please retry webcam mode.');
-        setModelStatus('failed');
+        setCameraError('The camera started, but the video preview is not available. Please retry webcam mode.');
+        setCameraStatus('failed');
         return;
       }
 
@@ -244,19 +252,20 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         if (!active) return;
         releaseCameraStream(video, cameraStream);
         stream = null;
-        setErrorDetails('The camera connection was interrupted. Reconnect the camera or retry webcam mode.');
-        setModelStatus('failed');
+        setCameraError('The camera connection was interrupted. Reconnect the camera or retry webcam mode.');
+        setCameraStatus('failed');
       });
       try {
         await video.play();
+        if (active) setCameraStatus('ready');
       } catch (error) {
         console.error('Blink webcam playback failed:', error);
         removeTrackEndListener?.();
         removeTrackEndListener = null;
         releaseCameraStream(video, cameraStream);
         if (!active) return;
-        setErrorDetails('The camera is available, but video playback could not start. Check browser playback permissions and retry webcam mode.');
-        setModelStatus('failed');
+        setCameraError('The camera is available, but video playback could not start. Check browser playback permissions and retry webcam mode.');
+        setCameraStatus('failed');
         stream = null;
       }
     }).catch((finalError: unknown) => {
@@ -266,8 +275,8 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         isSecureContext: window.isSecureContext,
         userAgent: navigator.userAgent,
       });
-      setErrorDetails(getCameraErrorMessage(finalError));
-      setModelStatus('failed');
+      setCameraError(getCameraErrorMessage(finalError));
+      setCameraStatus('failed');
     });
 
     return () => {
@@ -755,14 +764,14 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
                 />
               )}
 
-              {modelStatus === 'failed' && (
+              {(modelStatus === 'failed' || cameraStatus === 'failed') && (
                 <div className="absolute inset-0 bg-[#FFFDF8]/95 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center z-40 select-text">
                   <span className="material-symbols-outlined text-rose-600 text-3xl mb-2">videocam_off</span>
                   <h3 className="font-mono-code text-[11px] font-bold text-rose-600 uppercase tracking-widest">
-                    Webcam Access Failed
+                    {cameraStatus === 'failed' ? 'Webcam Access Failed' : 'Face Model Load Failed'}
                   </h3>
                   <p className="font-body text-[10px] text-slate-700 mt-2 max-w-xs leading-relaxed">
-                    {errorDetails || "Could not access the camera. A secure HTTPS connection is required on mobile browsers. Please host using ngrok or check browser permissions."}
+                    {cameraStatus === 'failed' ? cameraError : errorDetails}
                   </p>
                 </div>
               )}
@@ -774,6 +783,12 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
                     <span className={`w-1.5 h-1.5 rounded-full ${modelStatus === 'ready' ? 'bg-emerald-500 animate-pulse' : modelStatus === 'loading' ? 'bg-amber-500 animate-bounce' : 'bg-rose-500'}`}></span>
                     <span className="font-mono-code text-[9px] text-slate-800">
                       {modelStatus === 'ready' ? 'Face Mesh Ready' : modelStatus === 'loading' ? 'Loading AI Model...' : 'Load Failed'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-1.5 h-1.5 rounded-full ${cameraStatus === 'ready' ? 'bg-emerald-500' : cameraStatus === 'loading' ? 'bg-amber-500 animate-bounce' : cameraStatus === 'failed' ? 'bg-rose-500' : 'bg-slate-400'}`}></span>
+                    <span className="font-mono-code text-[9px] text-slate-800">
+                      {cameraStatus === 'ready' ? 'Camera Connected' : cameraStatus === 'loading' ? 'Starting Camera...' : cameraStatus === 'failed' ? 'Camera Unavailable' : 'Camera Stopped'}
                     </span>
                   </div>
                 </div>
