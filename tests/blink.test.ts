@@ -133,6 +133,20 @@ test('camera request surfaces the final permission or device error', async () =>
   assert.equal(attempts, 3);
 });
 
+test('camera request does not retry permission, secure-context, or abort failures', async () => {
+  for (const name of ['NotAllowedError', 'SecurityError', 'AbortError']) {
+    let attempts = 0;
+    await assert.rejects(
+      requestCameraStream(async () => {
+        attempts += 1;
+        throw Object.assign(new Error(name), { name });
+      }),
+      { name },
+    );
+    assert.equal(attempts, 1, `${name} should stop constraint fallback`);
+  }
+});
+
 test('blink episode duration distinguishes dots, dashes, and ignored long closures', () => {
   const cases = [
     { duration: 119, expected: undefined },

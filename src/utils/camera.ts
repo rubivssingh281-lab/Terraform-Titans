@@ -10,6 +10,12 @@ export function getCameraConstraints(
   ];
 }
 
+function shouldRetryCameraRequest(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('name' in error)) return true;
+  const name = error.name;
+  return name !== 'NotAllowedError' && name !== 'SecurityError' && name !== 'AbortError';
+}
+
 export async function requestCameraStream<TStream>(
   getUserMedia: (constraints: MediaStreamConstraints) => Promise<TStream>,
   onRetry: (error: unknown, nextAttempt: number) => void = () => undefined,
@@ -23,7 +29,11 @@ export async function requestCameraStream<TStream>(
       return await getUserMedia(constraints[index]);
     } catch (error) {
       lastError = error;
-      if (index < constraints.length - 1) onRetry(error, index + 2);
+      if (index < constraints.length - 1 && shouldRetryCameraRequest(error)) {
+        onRetry(error, index + 2);
+        continue;
+      }
+      throw error;
     }
   }
 
