@@ -4,6 +4,7 @@ import { speakText, playBeep } from '../utils/sound';
 import { sendRemoteEvent } from '../utils/remote';
 import { classifyGesture, FingerStates } from '../utils/gesture';
 import { HandGlyph, GESTURE_GLYPHS } from './HandGlyph';
+import { getCameraErrorMessage, releaseCameraStream, requestCameraStream } from '../utils/camera';
 
 const EMPTY_FINGERS: FingerStates = { thumb: false, index: false, middle: false, ring: false, pinky: false };
 const FINGER_LABELS: { key: keyof FingerStates; label: string }[] = [
@@ -237,61 +238,64 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
 
   // Webcam stream lifecycle
   useEffect(() => {
-    if (useRealWebcam) {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setErrorDetails("Camera access is not supported by this browser or is blocked by security policy. A secure HTTPS connection is required on mobile devices. Please check browser permissions and ensure you are using a secure origin (https://).");
+    if (!useRealWebcam) return;
+
+    let active = true;
+    let stream: MediaStream | null = null;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorDetails('Camera access is not supported by this browser. Use a secure HTTPS origin and allow camera permissions.');
+      setModelStatus('failed');
+      return;
+    }
+
+    requestCameraStream(
+      (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+      (error, nextAttempt) => console.warn(
+        `Retrying sign webcam with fallback constraints (attempt ${nextAttempt}):`,
+        error,
+      ),
+      cameraFacing,
+    ).then(async (cameraStream) => {
+      if (!active) {
+        releaseCameraStream(videoRef.current, cameraStream);
+        return;
+      }
+
+      const video = videoRef.current;
+      if (!video) {
+        releaseCameraStream(null, cameraStream);
+        setErrorDetails('The camera started, but the video preview is not available. Please retry webcam mode.');
         setModelStatus('failed');
         return;
       }
-      navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: cameraFacing === 'user' ? 'user' : 'environment',
-          width: { ideal: 640 },
-          height: { ideal: 480 }
-        }
-      })
-        .then(stream => {
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-          }
-        })
-        .catch(err => {
-          console.warn("Retrying with cameraFacing constraints for sign webcam:", err);
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacing === 'user' ? 'user' : 'environment' } })
-            .then(stream => {
-              if (videoRef.current) {
-                videoRef.current.srcObject = stream;
-                videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-              }
-            })
-            .catch(err2 => {
-              console.warn("Retrying simple video constraints for sign webcam:", err2);
-              navigator.mediaDevices.getUserMedia({ video: true })
-                .then(stream => {
-                  if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    videoRef.current.play().catch(e => console.warn("Video play failed:", e));
-                  }
-                })
-                .catch(finalErr => {
-                  console.error("[Echolytix Diagnostic] Camera access failed permanently:", {
-                    error: finalErr.name || finalErr.message || finalErr,
-                    isSecureContext: window.isSecureContext,
-                    userAgent: navigator.userAgent
-                  });
-                  setErrorDetails("Camera access denied or blocked. A secure HTTPS connection is required on mobile browsers. Please check your browser/system permissions to allow camera access and ensure the URL starts with https://.");
-                  setModelStatus('failed');
-                });
-            });
-        });
-    } else {
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
-        videoRef.current.srcObject = null;
+
+      stream = cameraStream;
+      video.srcObject = cameraStream;
+      try {
+        await video.play();
+      } catch (error) {
+        releaseCameraStream(video, cameraStream);
+        stream = null;
+        if (!active) return;
+        console.error('Sign webcam playback failed:', error);
+        setErrorDetails('The camera is available, but video playback could not start. Check browser playback permissions and retry webcam mode.');
+        setModelStatus('failed');
       }
-    }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.error('[Echolytix Diagnostic] Sign webcam access failed:', {
+        error,
+        isSecureContext: window.isSecureContext,
+        userAgent: navigator.userAgent,
+      });
+      setErrorDetails(getCameraErrorMessage(error));
+      setModelStatus('failed');
+    });
+
+    return () => {
+      active = false;
+      if (stream) releaseCameraStream(videoRef.current, stream);
+    };
   }, [useRealWebcam, cameraFacing]);
 
   // Simulating FPS fluctuation when camera is active
