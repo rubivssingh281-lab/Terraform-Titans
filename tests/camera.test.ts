@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getCameraErrorMessage, releaseCameraStream } from '../src/utils/camera.ts';
+
+test('camera release stops every track and detaches only its own preview stream', () => {
+  const stopped: string[] = [];
+  const stream = {
+    getTracks: () => [
+      { stop: () => stopped.push('video') },
+      { stop: () => stopped.push('audio') },
+    ],
+  } as unknown as MediaStream;
+  const preview = { srcObject: stream };
+
+  releaseCameraStream(preview, stream);
+
+  assert.deepEqual(stopped, ['video', 'audio']);
+  assert.equal(preview.srcObject, null);
+});
+
+test('camera release preserves a newer stream already attached to the preview', () => {
+  const stopped: string[] = [];
+  const oldStream = {
+    getTracks: () => [{ stop: () => stopped.push('old') }],
+  } as unknown as MediaStream;
+  const currentStream = {} as MediaStream;
+  const preview = { srcObject: currentStream };
+
+  releaseCameraStream(preview, oldStream);
+
+  assert.deepEqual(stopped, ['old']);
+  assert.equal(preview.srcObject, currentStream);
+});
+
+test('camera errors map browser failures to actionable guidance', () => {
+  assert.match(getCameraErrorMessage({ name: 'NotAllowedError' }), /permission/i);
+  assert.match(getCameraErrorMessage({ name: 'NotFoundError' }), /No camera/i);
+  assert.match(getCameraErrorMessage({ name: 'NotReadableError' }), /other apps/i);
+  assert.match(getCameraErrorMessage(new Error('unknown')), /Could not start/i);
+});

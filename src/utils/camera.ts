@@ -1,5 +1,33 @@
 export type CameraFacingMode = 'user' | 'environment';
 
+export function releaseCameraStream(
+  video: Pick<HTMLVideoElement, 'srcObject'> | null,
+  stream: MediaStream,
+): void {
+  if (video?.srcObject === stream) video.srcObject = null;
+  stream.getTracks().forEach((track) => track.stop());
+}
+
+export function getCameraErrorMessage(error: unknown): string {
+  const name = error && typeof error === 'object' && 'name' in error
+    ? error.name
+    : undefined;
+
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Camera access was denied. Allow camera permission and use a secure HTTPS origin.';
+    case 'NotFoundError':
+      return 'No camera was found. Connect a camera or choose another input mode.';
+    case 'NotReadableError':
+      return 'The camera is unavailable. Close other apps using it, then try again.';
+    case 'OverconstrainedError':
+      return 'The camera does not support the requested settings. Try another camera.';
+    default:
+      return 'Could not start the camera. Check browser support and camera permissions, then try again.';
+  }
+}
+
 export function getCameraConstraints(
   facingMode: CameraFacingMode = 'user',
 ): MediaStreamConstraints[] {

@@ -11,7 +11,7 @@ import {
   updateAdaptiveBaseline,
 } from '../utils/blink';
 import { predictBlink } from '../utils/blink-model';
-import { requestCameraStream } from '../utils/camera';
+import { getCameraErrorMessage, releaseCameraStream, requestCameraStream } from '../utils/camera';
 import { createBlinkEpisodeState, updateBlinkEpisode } from '../utils/blink-episodes';
 
 interface BlinkToTextProps {
@@ -205,9 +205,6 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
     let active = true;
     let stream: MediaStream | null = null;
-    const stopStream = (cameraStream: MediaStream) => {
-      cameraStream.getTracks().forEach((track) => track.stop());
-    };
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorDetails('Camera access is unavailable. Use a supported browser on a secure HTTPS origin and allow camera permissions.');
@@ -223,13 +220,13 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       ),
     ).then(async (cameraStream) => {
       if (!active) {
-        stopStream(cameraStream);
+        releaseCameraStream(videoRef.current, cameraStream);
         return;
       }
 
       const video = videoRef.current;
       if (!video) {
-        stopStream(cameraStream);
+        releaseCameraStream(null, cameraStream);
         setErrorDetails('The camera started, but the video preview is not available. Please retry webcam mode.');
         setModelStatus('failed');
         return;
@@ -241,11 +238,10 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         await video.play();
       } catch (error) {
         console.error('Blink webcam playback failed:', error);
-        stopStream(cameraStream);
+        releaseCameraStream(video, cameraStream);
         if (!active) return;
-        setErrorDetails('The camera is available, but video playback could not start. Please retry webcam mode.');
+        setErrorDetails('The camera is available, but video playback could not start. Check browser playback permissions and retry webcam mode.');
         setModelStatus('failed');
-        video.srcObject = null;
         stream = null;
       }
     }).catch((finalError: unknown) => {
@@ -255,15 +251,14 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         isSecureContext: window.isSecureContext,
         userAgent: navigator.userAgent,
       });
-      setErrorDetails('Camera access denied or blocked. A secure HTTPS connection is required on mobile browsers. Please check your browser/system permissions and allow camera access.');
+      setErrorDetails(getCameraErrorMessage(finalError));
       setModelStatus('failed');
     });
 
     return () => {
       active = false;
       if (stream) {
-        stopStream(stream);
-        if (videoRef.current?.srcObject === stream) videoRef.current.srcObject = null;
+        releaseCameraStream(videoRef.current, stream);
       }
     };
   }, [useRealWebcam]);
