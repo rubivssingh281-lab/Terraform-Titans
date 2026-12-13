@@ -38,10 +38,12 @@ Built with a commitment to **privacy and performance**, all visual processing is
 ### Blink-to-Morse Engine
 - **Core Technology**: Leverages MediaPipe Face Landmarker models to calculate Eye Aspect Ratio (EAR) at high frame rates. 
 - **Operation**: Translates intentional, prolonged eye blinks into Morse code (Dots and Dashes). Includes built-in smoothing algorithms to ignore natural, involuntary blinking. Once a word is formed, it is instantly passed through the Text-to-Speech (TTS) synthesizer.
+- **Camera controls**: Camera startup retries with progressively broader constraints, shows actionable permission/device errors, and provides a retry action after a camera interruption.
 
 ### Sign Language & Gesture Recognition
 - **Core Technology**: Combines MediaPipe Hand Landmarker with a custom, rules-based geometric finger-state classifier.
 - **Operation**: Analyzes 3D hand coordinates in real-time to determine explicit finger states ("which fingers are up"). These states are mapped against local lightweight JSON model weights to produce live sign language transcription.
+- **Camera lifecycle**: Switches between front and rear cameras with stream cleanup, distinguishes camera readiness from model loading, and supports retry after interruptions.
 
 ### Manual Morse Translator
 - **Core Technology**: Tap-duration heuristic classifier.

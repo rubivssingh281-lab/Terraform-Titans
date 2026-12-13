@@ -44,6 +44,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
   const [errorDetails, setErrorDetails] = useState<string>('');
   const [cameraStatus, setCameraStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const [cameraError, setCameraError] = useState<string>('');
+  const [cameraRetryCount, setCameraRetryCount] = useState(0);
 
   // Real-time Neural tracking states
   const [blinkProbabilities, setBlinkProbabilities] = useState<Record<string, number>>({});
@@ -286,7 +287,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
         releaseCameraStream(videoRef.current, stream);
       }
     };
-  }, [useRealWebcam]);
+  }, [useRealWebcam, cameraRetryCount]);
 
   // Morse Code character and word commit loop
   useEffect(() => {
@@ -773,6 +774,14 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
                   <p className="font-body text-[10px] text-slate-700 mt-2 max-w-xs leading-relaxed">
                     {cameraStatus === 'failed' ? cameraError : errorDetails}
                   </p>
+                  {cameraStatus === 'failed' && useRealWebcam && (
+                    <button
+                      onClick={() => setCameraRetryCount((count) => count + 1)}
+                      className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 font-mono-code text-[10px] font-bold text-white hover:bg-indigo-500"
+                    >
+                      Retry Camera
+                    </button>
+                  )}
                 </div>
               )}
 

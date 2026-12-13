@@ -43,6 +43,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
   const [errorDetails, setErrorDetails] = useState<string>('');
   const [cameraStatus, setCameraStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const [cameraError, setCameraError] = useState<string>('');
+  const [cameraRetryCount, setCameraRetryCount] = useState(0);
   
   // Real-time recognition state
   const [probabilities, setProbabilities] = useState<Record<string, number>>({});
@@ -321,7 +322,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
       removeTrackEndListener?.();
       if (stream) releaseCameraStream(videoRef.current, stream);
     };
-  }, [useRealWebcam, cameraFacing]);
+  }, [useRealWebcam, cameraFacing, cameraRetryCount]);
 
   // Simulating FPS fluctuation when camera is active
   useEffect(() => {
@@ -601,6 +602,14 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
                 <p className="font-body text-[10px] text-slate-700 mt-2 max-w-xs leading-relaxed">
                   {cameraStatus === 'failed' ? cameraError : errorDetails}
                 </p>
+                {cameraStatus === 'failed' && useRealWebcam && (
+                  <button
+                    onClick={() => setCameraRetryCount((count) => count + 1)}
+                    className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 font-mono-code text-[10px] font-bold text-white hover:bg-indigo-500"
+                  >
+                    Retry Camera
+                  </button>
+                )}
               </div>
             )}
 
