@@ -19,6 +19,19 @@ const RemoteSender = lazy(() => import('./components/RemoteSender').then((m) => 
 const SosModal = lazy(() => import('./components/SosModal').then((m) => ({ default: m.SosModal })));
 const ShortcutsModal = lazy(() => import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })));
 
+type PatientData = {
+  name?: string;
+  age?: string | number;
+  medical_id?: string;
+  caregiver_name?: string;
+  caregiver_phone?: string;
+  emergency_email?: string;
+  tts_speed?: string | number;
+  blink_threshold?: string | number;
+  commit_delay?: string | number;
+  [key: string]: unknown;
+};
+
 const ModuleLoader = () => (
   <div
     role="status"
@@ -37,7 +50,7 @@ export default function App() {
 
   // Global Auth State
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
-  const [patient, setPatient] = useState<any>(null);
+  const [patient, setPatient] = useState<PatientData | null>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
 
@@ -287,7 +300,7 @@ export default function App() {
   }, [isLoggedIn, sessionToken]);
 
   // Handle Login Success
-  const handleLoginSuccess = (patientData: any, token: string) => {
+  const handleLoginSuccess = (patientData: PatientData, token: string): void => {
     localStorage.setItem('echolytix_session_token', token);
     localStorage.setItem('echolytix_logged_in', 'true');
     localStorage.setItem('echolytix_patient', JSON.stringify(patientData));
@@ -341,7 +354,7 @@ export default function App() {
   };
 
   // Profile Save Sync Callback
-  const handleProfileUpdate = (updatedPatient: any) => {
+  const handleProfileUpdate = (updatedPatient: PatientData): void => {
     setPatient(updatedPatient);
     localStorage.setItem('echolytix_patient', JSON.stringify(updatedPatient));
   };
