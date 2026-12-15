@@ -32,6 +32,31 @@ type PatientData = {
   [key: string]: unknown;
 };
 
+export const isPatientData = (value: unknown): value is PatientData => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const data = value as Record<string, unknown>;
+  const stringFields = ['name', 'medical_id', 'caregiver_name', 'caregiver_phone', 'emergency_email'];
+  const numericFields = ['age', 'tts_speed', 'blink_threshold', 'commit_delay'];
+
+  return stringFields.every((field) => data[field] === undefined || typeof data[field] === 'string')
+    && numericFields.every((field) =>
+      data[field] === undefined || typeof data[field] === 'string' || typeof data[field] === 'number'
+    );
+};
+
+export const isRecentPhrase = (value: unknown): value is RecentPhrase => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const phrase = value as Record<string, unknown>;
+  return typeof phrase.id === 'string'
+    && typeof phrase.text === 'string'
+    && typeof phrase.mode === 'string'
+    && typeof phrase.timestamp === 'string';
+};
+
+export const isValidPhraseInput = (text: unknown, mode: unknown): text is string =>
+  typeof text === 'string' && text.trim().length > 0
+    && typeof mode === 'string' && mode.trim().length > 0;
+
 const ModuleLoader = () => (
   <div
     role="status"
@@ -263,6 +288,7 @@ export default function App() {
         throw new Error('Session invalid or expired');
       })
       .then(data => {
+        if (!isPatientData(data)) throw new Error('Invalid patient data');
         setPatient(data);
         setSessionToken(token);
         setIsLoggedIn(true);
@@ -291,16 +317,23 @@ export default function App() {
         if (res.ok) return res.json();
         throw new Error('Failed to fetch phrases');
       })
-      .then((data: RecentPhrase[]) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setRecentPhrases(data);
+      .then((data: unknown) => {
+        if (!Array.isArray(data) || !data.every(isRecentPhrase)) {
+          console.warn('Could not load phrase history: invalid response data');
+          return;
         }
+        if (data.length > 0) setRecentPhrases(data);
       })
       .catch(err => console.warn('Could not load phrase history:', err));
   }, [isLoggedIn, sessionToken]);
 
   // Handle Login Success
   const handleLoginSuccess = (patientData: PatientData, token: string): void => {
+    if (!isPatientData(patientData) || typeof token !== 'string' || !token.trim()) {
+      console.warn('Rejected login data with an invalid patient or session token.');
+      return;
+    }
+
     localStorage.setItem('echolytix_session_token', token);
     localStorage.setItem('echolytix_logged_in', 'true');
     localStorage.setItem('echolytix_patient', JSON.stringify(patientData));
@@ -355,12 +388,21 @@ export default function App() {
 
   // Profile Save Sync Callback
   const handleProfileUpdate = (updatedPatient: PatientData): void => {
+    if (!isPatientData(updatedPatient)) {
+      console.warn('Rejected invalid patient profile data.');
+      return;
+    }
     setPatient(updatedPatient);
     localStorage.setItem('echolytix_patient', JSON.stringify(updatedPatient));
   };
 
   // Save new phrase to Backend SQLite DB (Protected Route)
   const handleAddPhraseHistory = async (text: string, mode: RecentPhrase['mode']) => {
+    if (!isValidPhraseInput(text, mode)) {
+      console.warn('Rejected phrase history entry with invalid text or mode.');
+      return;
+    }
+
     try {
       const res = await fetch('/api/phrases', {
         method: 'POST',
@@ -372,7 +414,8 @@ export default function App() {
       });
 
       if (res.ok) {
-        const newEntry: RecentPhrase = await res.json();
+        const newEntry: unknown = await res.json();
+        if (!isRecentPhrase(newEntry)) throw new Error('Invalid phrase response');
         setRecentPhrases(prev => [newEntry, ...prev.filter(p => p.id !== newEntry.id)]);
       } else {
         // Fallback local update
