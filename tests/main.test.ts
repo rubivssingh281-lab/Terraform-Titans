@@ -26,3 +26,8 @@ test('rejects invalid API base URLs', () => {
   assert.throws(() => normalizeApiBase('/api'), TypeError);
   assert.throws(() => normalizeApiBase('ftp://api.example.test'), TypeError);
 });
+
+test('rewrites only relative API URLs', () => {
+  assert.equal(rewriteApiUrl('/api/status', 'https://api.example.test'), 'https://api.example.test/api/status');
+  assert.equal(rewriteApiUrl('/assets/app.js', 'https://api.example.test'), '/assets/app.js');
+});
