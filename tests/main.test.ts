@@ -21,3 +21,8 @@ const {normalizeApiBase, rewriteApiUrl} = await import('../src/main');
 test('normalizes a valid API base URL', () => {
   assert.equal(normalizeApiBase('https://api.example.test/'), 'https://api.example.test');
 });
+
+test('rejects invalid API base URLs', () => {
+  assert.throws(() => normalizeApiBase('/api'), TypeError);
+  assert.throws(() => normalizeApiBase('ftp://api.example.test'), TypeError);
+});
