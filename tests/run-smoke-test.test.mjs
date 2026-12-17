@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { validateSmokePort, waitForServer } from '../scripts/run-smoke-test.mjs';
+
+test('SMOKE_PORT accepts only a valid TCP port', () => {
+  assert.equal(validateSmokePort('4173'), 4173);
+  for (const invalid of [undefined, '0', '65536', 'abc', '-1', '4.5']) {
+    assert.throws(
+      () => validateSmokePort(invalid),
+      /SMOKE_PORT must be an integer from 1 to 65535/,
+    );
+  }
+});
+
+test('waitForServer succeeds when mocked fetch returns OK', async () => {
+  let requestedUrl = '';
+  await waitForServer('http://127.0.0.1:4173', () => '', {
+    fetchImpl: async (url) => {
+      requestedUrl = String(url);
+      return { ok: true };
+    },
+  });
+  assert.equal(requestedUrl, 'http://127.0.0.1:4173/');
+});
+
+test('waitForServer reports startup output when mocked fetch keeps failing', async () => {
+  await assert.rejects(
+    waitForServer('http://127.0.0.1:4173', () => 'server logs', {
+      fetchImpl: async () => { throw new Error('not ready'); },
+      now: (() => {
+        let time = 0;
+        return () => time++;
+      })(),
+      delay: async () => {},
+      deadlineMs: 3,
+      pollMs: 1,
+    }),
+    /Server did not start within 0\.003 seconds\.\nserver logs/,
+  );
+});
