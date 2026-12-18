@@ -37,10 +37,18 @@ const BASE = validateSmokeBaseUrl(process.env.BASE_URL ?? 'http://localhost:3000
 const EXPECT_PRODUCTION = process.env.EXPECT_PRODUCTION === '1';
 const results = [];
 
-function assert(cond, msg) {
-  if (!cond) throw new Error(msg);
+/**
+ * @param {unknown} condition
+ * @param {string} message
+ */
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
 }
 
+/**
+ * @param {string} name
+ * @param {() => Promise<void>} fn
+ */
 async function check(name, fn) {
   try {
     await fn();
@@ -52,8 +60,14 @@ async function check(name, fn) {
   }
 }
 
-async function api(method, path, body, token) {
-  const res = await fetch(BASE + path, {
+/**
+ * @param {string} method
+ * @param {string} route
+ * @param {unknown} [body]
+ * @param {string} [token]
+ */
+async function api(method, route, body, token) {
+  const res = await fetch(BASE + route, {
     method,
     headers: {
       'Content-Type': 'application/json',
