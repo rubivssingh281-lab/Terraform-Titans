@@ -46,3 +46,18 @@ test('smoke test base URL accepts HTTP(S) URLs and removes trailing slashes', ()
     assert.throws(() => validateSmokeBaseUrl(invalid), /BASE_URL must be an absolute HTTP\(S\) URL/);
   }
 });
+
+test('waitForServer rejects invalid timing options before fetching', async () => {
+  let fetchCalled = false;
+  await assert.rejects(
+    waitForServer('http://127.0.0.1:4173', () => '', {
+      fetchImpl: async () => {
+        fetchCalled = true;
+        return { ok: true };
+      },
+      deadlineMs: 0,
+    }),
+    /deadlineMs and pollMs must be positive finite numbers/,
+  );
+  assert.equal(fetchCalled, false);
+});
