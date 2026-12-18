@@ -3,8 +3,37 @@
 //   BASE_URL=http://localhost:3000 node scripts/smoke-test.mjs
 // Set EXPECT_PRODUCTION=1 when testing a production server (asserts the reset
 // OTP is not leaked in API responses). Exits non-zero if any check fails.
+import { pathToFileURL } from 'node:url';
 
-const BASE = (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function validateSmokeBaseUrl(value) {
+  const message = 'BASE_URL must be an absolute HTTP(S) URL without credentials, query, or fragment.';
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(message);
+  }
+
+  const baseUrl = value.trim();
+  let parsed;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error(message);
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)
+    || !parsed.hostname
+    || parsed.username
+    || parsed.password
+    || parsed.search
+    || parsed.hash) {
+    throw new Error(message);
+  }
+  return baseUrl.replace(/\/+$/, '');
+}
+
+const BASE = validateSmokeBaseUrl(process.env.BASE_URL ?? 'http://localhost:3000');
 const EXPECT_PRODUCTION = process.env.EXPECT_PRODUCTION === '1';
 const results = [];
 
@@ -422,7 +451,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('Smoke test crashed:', err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error('Smoke test crashed:', err);
+    process.exit(1);
+  });
+}
