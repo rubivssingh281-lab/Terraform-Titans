@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validateSmokePort, waitForServer } from '../scripts/run-smoke-test.mjs';
+import { validateSmokeBaseUrl } from '../scripts/smoke-test.mjs';
 
 test('SMOKE_PORT accepts only a valid TCP port', () => {
   assert.equal(validateSmokePort('4173'), 4173);
@@ -37,4 +38,11 @@ test('waitForServer reports startup output when mocked fetch keeps failing', asy
     }),
     /Server did not start within 0\.003 seconds\.\nserver logs/,
   );
+});
+
+test('smoke test base URL accepts HTTP(S) URLs and removes trailing slashes', () => {
+  assert.equal(validateSmokeBaseUrl(' https://example.test/api/ '), 'https://example.test/api');
+  for (const invalid of ['', null, 'not a URL', 'ftp://example.test', 'https://user:pass@example.test', 'https://example.test/?x=1']) {
+    assert.throws(() => validateSmokeBaseUrl(invalid), /BASE_URL must be an absolute HTTP\(S\) URL/);
+  }
 });
