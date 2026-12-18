@@ -32,11 +32,36 @@ export function validateSmokePort(value) {
  * }} [options]
  */
 export async function waitForServer(baseUrl, getServerOutput = () => '', options = {}) {
+  if (typeof baseUrl !== 'string' || baseUrl.trim() === '') {
+    throw new Error('baseUrl must be a non-empty HTTP(S) URL.');
+  }
+  try {
+    const parsedUrl = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(parsedUrl.protocol) || !parsedUrl.hostname) {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('baseUrl must be a non-empty HTTP(S) URL.');
+  }
+  if (typeof getServerOutput !== 'function') {
+    throw new Error('getServerOutput must be a function.');
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new Error('options must be an object.');
+  }
+
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const now = options.now ?? Date.now;
   const delay = options.delay ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
   const deadlineMs = options.deadlineMs ?? 30000;
   const pollMs = options.pollMs ?? 250;
+  if (typeof fetchImpl !== 'function' || typeof now !== 'function' || typeof delay !== 'function') {
+    throw new Error('fetchImpl, now, and delay must be functions.');
+  }
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= 0
+    || !Number.isFinite(pollMs) || pollMs <= 0) {
+    throw new Error('deadlineMs and pollMs must be positive finite numbers.');
+  }
   const deadline = now() + deadlineMs;
 
   while (now() < deadline) {
