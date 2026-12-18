@@ -61,3 +61,18 @@ test('waitForServer rejects invalid timing options before fetching', async () =>
   );
   assert.equal(fetchCalled, false);
 });
+
+test('waitForServer retries mocked non-OK responses until ready', async () => {
+  let requests = 0;
+  await waitForServer('http://127.0.0.1:4173', () => '', {
+    fetchImpl: async () => ({ ok: ++requests > 1 }),
+    now: (() => {
+      let time = 0;
+      return () => time++;
+    })(),
+    delay: async () => {},
+    deadlineMs: 10,
+    pollMs: 1,
+  });
+  assert.equal(requests, 2);
+});
