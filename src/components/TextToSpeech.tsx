@@ -34,23 +34,35 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
   const [newPhraseText, setNewPhraseText] = useState<string>('');
 
   useEffect(() => {
-    // Fetch phrase categories from backend SQLite database
-    fetch('/api/categories')
+    const controller = new AbortController();
+    // Fetch phrase categories from backend SQLite database once on mount
+    fetch('/api/categories', { signal: controller.signal })
       .then(res => res.ok ? res.json() : null)
-      .then((data: CategoryItem[]) => {
-        if (Array.isArray(data) && data.length > 0) {
+      .then((data: CategoryItem[] | null) => {
+        if (!controller.signal.aborted && Array.isArray(data) && data.length > 0) {
           setCategories(data);
         }
       })
-      .catch(err => console.warn('Could not load categories from API:', err));
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          console.warn('Could not load categories from API:', err);
+        }
+      });
 
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     const updateVoices = () => {
       if ('speechSynthesis' in window) {
         const vList = window.speechSynthesis.getVoices();
         setVoices(vList);
-        if (vList.length > 0 && !selectedVoice) {
-          const defaultV = vList.find(v => v.default || v.lang.startsWith('en')) || vList[0];
-          setSelectedVoice(defaultV.name);
+        if (vList.length > 0) {
+          setSelectedVoice(prev => {
+            if (prev) return prev;
+            const defaultV = vList.find(v => v.default || v.lang.startsWith('en')) || vList[0];
+            return defaultV.name;
+          });
         }
       }
     };
@@ -59,7 +71,13 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
     if ('speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = updateVoices;
     }
-  }, [selectedVoice]);
+
+    return () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = null;
+      }
+    };
+  }, []);
 
   const handleSpeak = () => {
     if (!textInput.trim()) return;

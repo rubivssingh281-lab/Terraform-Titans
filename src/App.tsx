@@ -369,14 +369,22 @@ export default function App() {
     } catch (e) {
       console.warn("Logout request failed:", e);
     } finally {
-      localStorage.removeItem('echolytix_session_token');
-      localStorage.removeItem('echolytix_logged_in');
-      localStorage.removeItem('echolytix_patient');
-      
-      // Keep theme setting, but clear profile cache
-      const theme = localStorage.getItem('theme');
-      localStorage.clear();
-      if (theme) localStorage.setItem('theme', theme);
+      // Clear auth and patient profile cache while preserving accessibility & switch preferences
+      const keysToRemove = [
+        'echolytix_session_token',
+        'echolytix_logged_in',
+        'echolytix_patient',
+        'profile_patient_name',
+        'profile_patient_age',
+        'profile_medical_id',
+        'profile_caregiver_name',
+        'profile_caregiver_phone',
+        'profile_emergency_email',
+        'profile_tts_speed',
+        'profile_blink_threshold',
+        'profile_commit_delay',
+      ];
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
 
       setPatient(null);
       setSessionToken(null);
