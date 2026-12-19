@@ -195,16 +195,21 @@ async function main() {
   });
 
   // ---------- Emergency SOS ----------
+  await check('GET /api/emergency/sos requires a token', async () => {
+    const r = await api('GET', '/api/emergency/sos?limit=20');
+    assert(r.status === 401, `expected 401, got ${r.status}`);
+  });
+
   await check('POST /api/emergency/sos stores the alert', async () => {
     const message = `Smoke SOS ${unique()}`;
-    const r = await api('POST', '/api/emergency/sos', { message, latitude: 0, longitude: 0 });
+    const r = await api('POST', '/api/emergency/sos', { message, latitude: 0, longitude: 0 }, contentUser.token);
     assert(r.status === 201 && r.data.success === true && r.data.id, `HTTP ${r.status}`);
-    const list = await api('GET', '/api/emergency/sos?limit=20');
+    const list = await api('GET', '/api/emergency/sos?limit=20', null, contentUser.token);
     assert(list.status === 200 && list.data.some((a) => a.message === message), 'alert not found in list');
 
     const ack = await api('PATCH', `/api/emergency/sos/${r.data.id}/acknowledge`, null, contentUser.token);
     assert(ack.status === 200 && ack.data.status === 'ACKNOWLEDGED', `ack HTTP ${ack.status}`);
-    const ackedList = await api('GET', '/api/emergency/sos?status=ACKNOWLEDGED&limit=20');
+    const ackedList = await api('GET', '/api/emergency/sos?status=ACKNOWLEDGED&limit=20', null, contentUser.token);
     assert(ackedList.status === 200 && ackedList.data.some((a) => a.id === r.data.id), 'acknowledged alert not returned by status filter');
     const missingAck = await api('PATCH', '/api/emergency/sos/999999/acknowledge', null, contentUser.token);
     assert(missingAck.status === 404, `missing ack should 404, got ${missingAck.status}`);

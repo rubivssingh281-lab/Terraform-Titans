@@ -123,11 +123,19 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
       speakDistressMessage(pName, cName);
     }, 10000);
 
+    const token = localStorage.getItem('echolytix_session_token');
+    const idempotencyKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `sos_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
     fetch('/api/emergency/sos', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      },
       body: JSON.stringify({
-        patientId: pId,
         message: sosMessage,
         latitude: lat,
         longitude: lng

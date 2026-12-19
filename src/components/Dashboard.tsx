@@ -114,7 +114,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
       setIsAdminLoading(true);
       
       // Fetch SOS beacons
-      const fetchSos = fetch('/api/emergency/sos?limit=20')
+      const fetchSos = fetch('/api/emergency/sos?limit=20', {
+        headers: { 'Authorization': `Bearer ${sessionToken}` }
+      })
         .then(res => res.ok ? res.json() : [])
         .catch(() => []);
 

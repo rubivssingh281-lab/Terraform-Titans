@@ -1149,10 +1149,9 @@ app.get("/api/support", authenticateToken, (req, res) => {
 // --- SOS Emergency Distress Signal ---
 app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => {
   try {
-    const { patientId, message, latitude, longitude } = req.body;
-    const resolvedPatientId = req.patient?.id
-      ? Number(req.patient.id)
-      : (patientId && Number.isFinite(Number(patientId)) ? Number(patientId) : null);
+    const { message, latitude, longitude } = req.body;
+    // Only associate a patient ID from a verified session token (prevents unauthenticated spoofing)
+    const resolvedPatientId = req.patient?.id ? Number(req.patient.id) : null;
 
     const rawIdemKey = typeof req.headers["idempotency-key"] === "string"
       ? sanitizeText(req.headers["idempotency-key"], 128)
@@ -1205,13 +1204,13 @@ app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => 
   }
 });
 
-app.patch("/api/emergency/sos/:id/acknowledge", authenticateToken, (req, res) => {
+app.patch("/api/emergency/sos/:id/acknowledge", authenticateToken, (req: any, res) => {
   try {
     const alertId = parseInt(req.params.id, 10);
     if (!Number.isFinite(alertId) || alertId < 1) {
       return res.status(400).json({ error: "Valid SOS alert ID is required." });
     }
-    const updated = acknowledgeSosAlert(alertId);
+    const updated = acknowledgeSosAlert(alertId, Number(req.patient.id));
     if (!updated) {
       return res.status(404).json({ error: "SOS alert not found." });
     }
@@ -1222,12 +1221,12 @@ app.patch("/api/emergency/sos/:id/acknowledge", authenticateToken, (req, res) =>
   }
 });
 
-app.get("/api/emergency/sos", (req, res) => {
+app.get("/api/emergency/sos", authenticateToken, (req: any, res) => {
   try {
     const limit = parsePositiveLimit(req.query.limit, 10, 50);
     const rawStatus = typeof req.query.status === "string" ? sanitizeText(req.query.status, 20).toUpperCase() : "";
     const statusFilter = rawStatus === "ACTIVE" || rawStatus === "ACKNOWLEDGED" ? rawStatus : undefined;
-    const alerts = getRecentSosAlerts(null, limit, statusFilter);
+    const alerts = getRecentSosAlerts(Number(req.patient.id), limit, statusFilter);
     return res.json(alerts);
   } catch (err: any) {
     console.error("Error fetching SOS logs:", err);

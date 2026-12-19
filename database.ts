@@ -525,8 +525,10 @@ export function createSosAlert(patientId: number | null, message: string, latitu
   return { success: true, id: Number(info.lastInsertRowid), timestamp };
 }
 
-export function acknowledgeSosAlert(id: number) {
-  const info = db.prepare(`UPDATE sos_alerts SET status = 'ACKNOWLEDGED' WHERE id = ?`).run(id);
+export function acknowledgeSosAlert(id: number, patientId: number) {
+  const info = db
+    .prepare(`UPDATE sos_alerts SET status = 'ACKNOWLEDGED' WHERE id = ? AND (patient_id = ? OR patient_id IS NULL)`)
+    .run(id, patientId);
   if (Number(info.changes) === 0) return null;
   return db.prepare('SELECT * FROM sos_alerts WHERE id = ?').get(id);
 }
