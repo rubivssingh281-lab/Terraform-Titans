@@ -745,9 +745,15 @@ app.post("/api/auth/register", authRateLimiter, (req, res) => {
       return res.status(400).json({ error: "Email, password, and full name are required." });
     }
 
+    const cleanEmail = sanitizeText(email, 150).toLowerCase();
+    const cleanName = sanitizeText(name, 100);
+    if (!cleanName) {
+      return res.status(400).json({ error: "Please enter a valid full name." });
+    }
+
     // Email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(cleanEmail)) {
       return res.status(400).json({ error: "Please enter a valid email address." });
     }
 
@@ -757,23 +763,27 @@ app.post("/api/auth/register", authRateLimiter, (req, res) => {
       return res.status(400).json({ error: strengthError });
     }
 
-    // Check duplicate email
-    const existing = getPatientByEmail(email);
+    // Check duplicate email (case-insensitive)
+    const existing = getPatientByEmail(cleanEmail);
     if (existing) {
       return res.status(409).json({ error: "An account with this email address already exists." });
     }
 
+    const cleanAge = age !== undefined && age !== null && age !== ""
+      ? Math.round(clampNumber(age, 0, 0, 150))
+      : undefined;
+
     // Hash password and store in SQLite
     const passwordHash = hashPassword(password);
     const patient = createPatient(
-      email,
+      cleanEmail,
       passwordHash,
-      name,
-      age ? Number(age) : undefined,
-      medical_id || "",
-      caregiver_name || "",
-      caregiver_phone || "",
-      emergency_email || ""
+      cleanName,
+      cleanAge,
+      medical_id ? sanitizeText(medical_id, 100) : "",
+      caregiver_name ? sanitizeText(caregiver_name, 100) : "",
+      caregiver_phone ? sanitizeText(caregiver_phone, 50) : "",
+      emergency_email ? sanitizeText(emergency_email, 150) : ""
     );
 
     return res.status(201).json(patient);
@@ -811,7 +821,7 @@ app.post("/api/auth/login", authRateLimiter, (req, res) => {
       }
     };
 
-    const patient = getPatientByEmail(email) as any;
+    const patient = getPatientByEmail(emailKey) as any;
     if (!patient) {
       recordLoginFailure();
       auditLog("LOGIN_FAILED", { reason: "unknown_account", requestId: (req as any).requestId });
@@ -964,7 +974,8 @@ app.post("/api/auth/forgot-password", otpRateLimiter, (req, res) => {
       return res.status(400).json({ error: "Email address is required." });
     }
 
-    const patient = getPatientByEmail(email);
+    const cleanEmail = String(email).trim().toLowerCase();
+    const patient = getPatientByEmail(cleanEmail);
     if (!patient) {
       return res.status(404).json({ error: "No patient account found with this email address." });
     }
@@ -972,8 +983,8 @@ app.post("/api/auth/forgot-password", otpRateLimiter, (req, res) => {
     // Generate 6-digit OTP code using CSPRNG
     const otp = crypto.randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins expiry
-    createPasswordReset(email, otp, expiresAt);
-    otpAttempts.delete(String(email).trim().toLowerCase());
+    createPasswordReset(cleanEmail, otp, expiresAt);
+    otpAttempts.delete(cleanEmail);
 
     // Conspicuously log the OTP in server console
     console.log("\n✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️✉️");
@@ -1007,11 +1018,11 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
     }
 
     const emailKey = String(email).trim().toLowerCase();
-    const reset = getPasswordReset(email) as any;
+    const reset = getPasswordReset(emailKey) as any;
     if (!reset || !safeEqualString(String(reset.token), String(otp))) {
       const attempts = (otpAttempts.get(emailKey) || 0) + 1;
       if (attempts >= MAX_OTP_ATTEMPTS && reset) {
-        deletePasswordReset(email);
+        deletePasswordReset(emailKey);
         otpAttempts.delete(emailKey);
         auditLog("OTP_INVALIDATED_MAX_ATTEMPTS", { emailKey, requestId: (req as any).requestId });
         return res.status(400).json({ error: "Too many invalid OTP attempts. Please request a new recovery code." });
@@ -1022,7 +1033,7 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
 
     // Check expiry
     if (new Date(reset.expires_at) < new Date()) {
-      deletePasswordReset(email);
+      deletePasswordReset(emailKey);
       otpAttempts.delete(emailKey);
       return res.status(400).json({ error: "OTP verification code has expired. Please request a new code." });
     }
@@ -1033,14 +1044,14 @@ app.post("/api/auth/reset-password", authRateLimiter, (req, res) => {
       return res.status(400).json({ error: strengthError });
     }
 
-    const patient = getPatientByEmail(email) as any;
+    const patient = getPatientByEmail(emailKey) as any;
     if (!patient) {
       return res.status(404).json({ error: "Associated patient account not found." });
     }
 
     // Hash password, clear OTP, and revoke active sessions atomically
     const hash = hashPassword(newPassword);
-    completePasswordResetTransaction(patient.id, email, hash);
+    completePasswordResetTransaction(patient.id, emailKey, hash);
     otpAttempts.delete(emailKey);
     failedLoginAttempts.delete(emailKey);
 

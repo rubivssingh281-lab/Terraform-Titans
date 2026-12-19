@@ -302,6 +302,13 @@ async function main() {
   await check('auth: duplicate email -> 409', async () => {
     const r = await api('POST', '/api/auth/register', { email: userA.email, password: PASSWORD, name: 'Dup' });
     assert(r.status === 409, `expected 409, got ${r.status}`);
+    const rUpper = await api('POST', '/api/auth/register', { email: userA.email.toUpperCase(), password: PASSWORD, name: 'DupUpper' });
+    assert(rUpper.status === 409, `case-insensitive duplicate should 409, got ${rUpper.status}`);
+  });
+
+  await check('auth: login is case-insensitive on email', async () => {
+    const r = await api('POST', '/api/auth/login', { email: userA.email.toUpperCase(), password: PASSWORD });
+    assert(r.status === 200 && r.data.sessionToken, `expected 200, got ${r.status}`);
   });
 
   await check('auth: weak password -> 400', async () => {

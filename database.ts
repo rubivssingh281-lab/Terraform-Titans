@@ -48,7 +48,9 @@ export function verifyPassword(password: string, storedValue: string): boolean {
   if (storedValue.includes(':')) {
     const [salt, originalHash] = storedValue.split(':');
     const hash = crypto.pbkdf2Sync(password, salt, 1000, PBKDF2_KEYLEN, PBKDF2_DIGEST).toString('hex');
-    return hash === originalHash;
+    const a = Buffer.from(hash, 'hex');
+    const b = Buffer.from(originalHash, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
   // Legacy plain-text fallback.
   return password === storedValue;
@@ -326,8 +328,8 @@ function seedDefaultData() {
 
 // Patients Auth & Profiles
 export function getPatientByEmail(email: string) {
-  const stmt = db.prepare('SELECT * FROM patients WHERE email = ?');
-  return stmt.get(email);
+  const stmt = db.prepare('SELECT * FROM patients WHERE LOWER(email) = LOWER(?)');
+  return stmt.get(email.trim());
 }
 
 export function updatePatientProfile(
@@ -642,30 +644,31 @@ export function purgeExpiredPasswordResets() {
 
 // Password Reset Helpers
 export function createPasswordReset(email: string, token: string, expiresAt: string) {
+  const normalizedEmail = email.trim().toLowerCase();
   const stmt = db.prepare(`
     INSERT INTO password_resets (email, token, expires_at)
     VALUES (?, ?, ?)
     ON CONFLICT(email) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at
   `);
-  stmt.run(email, token, expiresAt);
-  return { email, token, expiresAt };
+  stmt.run(normalizedEmail, token, expiresAt);
+  return { email: normalizedEmail, token, expiresAt };
 }
 
 export function getPasswordReset(email: string) {
-  const stmt = db.prepare('SELECT * FROM password_resets WHERE email = ?');
-  return stmt.get(email);
+  const stmt = db.prepare('SELECT * FROM password_resets WHERE LOWER(email) = LOWER(?)');
+  return stmt.get(email.trim());
 }
 
 export function deletePasswordReset(email: string) {
-  const stmt = db.prepare('DELETE FROM password_resets WHERE email = ?');
-  return stmt.run(email);
+  const stmt = db.prepare('DELETE FROM password_resets WHERE LOWER(email) = LOWER(?)');
+  return stmt.run(email.trim());
 }
 
 export function completePasswordResetTransaction(patientId: number, email: string, passwordHash: string) {
   db.exec('BEGIN IMMEDIATE');
   try {
     db.prepare('UPDATE patients SET password = ? WHERE id = ?').run(passwordHash, patientId);
-    db.prepare('DELETE FROM password_resets WHERE email = ?').run(email);
+    db.prepare('DELETE FROM password_resets WHERE LOWER(email) = LOWER(?)').run(email.trim());
     db.prepare('DELETE FROM sessions WHERE patient_id = ?').run(patientId);
     db.exec('COMMIT');
   } catch (err) {
