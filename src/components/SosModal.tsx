@@ -159,7 +159,9 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
 
   const stopDistressLoops = () => {
     toggleEmergencySiren(false);
-    window.speechSynthesis.cancel();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     if (speechLoopRef.current) {
       clearInterval(speechLoopRef.current);
       speechLoopRef.current = null;

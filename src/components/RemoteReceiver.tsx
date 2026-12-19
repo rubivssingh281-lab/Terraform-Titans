@@ -106,7 +106,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
       esRef.current.close();
     }
 
-    const sseUrl = `/api/remote/session/stream?code=${pairingCode}`;
+    const sseUrl = `/api/remote/session/stream?code=${encodeURIComponent(pairingCode)}`;
     const es = new EventSource(sseUrl);
     esRef.current = es;
 

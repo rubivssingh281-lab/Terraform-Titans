@@ -28,7 +28,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
     setIsValidating(true);
     setErrorMessage('');
 
-    fetch(`/api/remote/session/validate?code=${code}`)
+    fetch(`/api/remote/session/validate?code=${encodeURIComponent(code)}`)
       .then((res) => {
         if (!res.ok) throw new Error('Pairing session code invalid or expired');
         return res.json();

@@ -27,6 +27,7 @@ export async function sendRemoteEvent<T extends RemoteEventType>(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, type, value }),
+      ...(type === 'connected' && value === false ? { keepalive: true } : {}),
     });
     if (!response.ok) {
       console.warn(`Remote event sending failed: HTTP ${response.status}`);
