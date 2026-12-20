@@ -66,6 +66,23 @@ test('readUntil reuses a pending read after its timeout', async () => {
   assert.equal(readCalls, 1);
 });
 
+test('readUntil consumes an event that arrives between timed-out reads', async () => {
+  let resolveRead;
+  let readCalls = 0;
+  const reader = {
+    read() {
+      readCalls += 1;
+      return new Promise((resolve) => { resolveRead = resolve; });
+    },
+  };
+
+  assert.equal(await readUntil(reader, (buffer) => buffer.includes('event'), 5), '');
+  resolveRead({ value: new TextEncoder().encode('event'), done: false });
+
+  assert.equal(await readUntil(reader, (buffer) => buffer.includes('event'), 100), 'event');
+  assert.equal(readCalls, 1);
+});
+
 test('waitForServer rejects invalid timing options before fetching', async () => {
   let fetchCalled = false;
   await assert.rejects(
