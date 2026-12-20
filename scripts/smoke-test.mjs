@@ -36,6 +36,7 @@ export function validateSmokeBaseUrl(value) {
 const BASE = validateSmokeBaseUrl(process.env.BASE_URL ?? 'http://localhost:3000');
 const EXPECT_PRODUCTION = process.env.EXPECT_PRODUCTION === '1';
 const results = [];
+const pendingReads = new WeakMap();
 
 /**
  * @param {unknown} condition
@@ -98,11 +99,24 @@ export async function readUntil(reader, predicate, timeoutMs) {
   let buffer = '';
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const chunk = await Promise.race([
-      reader.read(),
-      new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), deadline - Date.now())),
-    ]);
-    if (chunk.timeout || chunk.done) break;
+    let pendingRead = pendingReads.get(reader);
+    if (!pendingRead) {
+      pendingRead = reader.read();
+      pendingReads.set(reader, pendingRead);
+    }
+    let timeoutId;
+    const timeout = new Promise((resolve) => {
+      timeoutId = setTimeout(() => resolve({ timeout: true }), deadline - Date.now());
+    });
+    let chunk;
+    try {
+      chunk = await Promise.race([pendingRead, timeout]);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (chunk.timeout) break;
+    pendingReads.delete(reader);
+    if (chunk.done) break;
     buffer += decoder.decode(chunk.value, { stream: true });
     if (predicate(buffer)) return buffer;
   }
