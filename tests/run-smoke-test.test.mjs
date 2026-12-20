@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validateSmokePort, waitForServer } from '../scripts/run-smoke-test.mjs';
-import { validateSmokeBaseUrl } from '../scripts/smoke-test.mjs';
+import { readUntil, validateSmokeBaseUrl } from '../scripts/smoke-test.mjs';
 
 test('SMOKE_PORT accepts only a valid TCP port', () => {
   assert.equal(validateSmokePort('4173'), 4173);
@@ -45,6 +45,25 @@ test('smoke test base URL accepts HTTP(S) URLs and removes trailing slashes', ()
   for (const invalid of ['', null, 'not a URL', 'ftp://example.test', 'https://user:pass@example.test', 'https://example.test/?x=1']) {
     assert.throws(() => validateSmokeBaseUrl(invalid), /BASE_URL must be an absolute HTTP\(S\) URL/);
   }
+});
+
+test('readUntil reuses a pending read after its timeout', async () => {
+  let resolveRead;
+  let readCalls = 0;
+  const reader = {
+    read() {
+      readCalls += 1;
+      return new Promise((resolve) => { resolveRead = resolve; });
+    },
+  };
+
+  assert.equal(await readUntil(reader, (buffer) => buffer.includes('event'), 5), '');
+
+  const nextRead = readUntil(reader, (buffer) => buffer.includes('event'), 100);
+  resolveRead({ value: new TextEncoder().encode('event'), done: false });
+
+  assert.equal(await nextRead, 'event');
+  assert.equal(readCalls, 1);
 });
 
 test('waitForServer rejects invalid timing options before fetching', async () => {

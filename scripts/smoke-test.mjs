@@ -93,7 +93,7 @@ async function registerAndLogin(label) {
   return { email, id: reg.data.id, token: login.data.sessionToken };
 }
 
-async function readUntil(reader, predicate, timeoutMs) {
+export async function readUntil(reader, predicate, timeoutMs) {
   const decoder = new TextDecoder();
   let buffer = '';
   const deadline = Date.now() + timeoutMs;
