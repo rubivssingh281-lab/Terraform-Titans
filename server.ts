@@ -229,8 +229,12 @@ const optionalAuth = (req: any, _res: any, next: any) => {
     const token = authHeader && authHeader.split(' ')[1];
     if (token) {
       const session = getSession(token) as any;
-      if (session && new Date(session.expires_at) >= new Date()) {
-        req.patient = session;
+      if (session) {
+        if (new Date(session.expires_at).getTime() >= Date.now()) {
+          req.patient = session;
+        } else {
+          deleteSession(token);
+        }
       }
     }
   } catch (err) {
@@ -1526,11 +1530,19 @@ Return ONLY a valid JSON object matching this schema:
     ]);
 
     const resultText = response.text || "{}";
-    const parsed = JSON.parse(resultText);
+    const parsed = JSON.parse(resultText) as Record<string, unknown>;
+    const expanded = typeof parsed?.expanded === "string" ? sanitizeText(parsed.expanded, 500) : "";
+    const suggestions = Array.isArray(parsed?.suggestions)
+      ? parsed.suggestions
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => sanitizeText(item, 120))
+          .filter(Boolean)
+          .slice(0, 3)
+      : [];
 
     return res.json({
-      expanded: parsed.expanded || safeText,
-      suggestions: parsed.suggestions || [safeText + " PLEASE", safeText + " THANK YOU"]
+      expanded: expanded || safeText,
+      suggestions: suggestions.length > 0 ? suggestions : [safeText + " PLEASE", safeText + " THANK YOU"]
     });
   } catch (err: any) {
     console.warn("Gemini AI failed or timed out, falling back to local model:", err?.message || err);

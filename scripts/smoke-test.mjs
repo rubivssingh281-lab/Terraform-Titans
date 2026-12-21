@@ -218,6 +218,8 @@ async function main() {
     const r = await api('POST', '/api/ai/complete', { text: 'i need', mode: 'blink' });
     assert(r.status === 200, `HTTP ${r.status}`);
     assert(typeof r.data.expanded === 'string' && Array.isArray(r.data.suggestions), 'bad response shape');
+    const empty = await api('POST', '/api/ai/complete', { text: '   ', mode: 'blink' });
+    assert(empty.status === 400, `whitespace input should 400, got ${empty.status}`);
   });
 
   // ---------- Emergency SOS ----------
