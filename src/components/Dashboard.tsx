@@ -51,6 +51,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [sosAlerts, setSosAlerts] = useState<any[]>([]);
   const [supportRequests, setSupportRequests] = useState<any[]>([]);
   const [isAdminLoading, setIsAdminLoading] = useState<boolean>(false);
+  const [acknowledgingId, setAcknowledgingId] = useState<number | null>(null);
 
   // System Notifications Log State
   const [notifications, setNotifications] = useState<string[]>([]);
@@ -136,6 +137,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
         .finally(() => setIsAdminLoading(false));
     }
   }, [activeTab, sessionToken]);
+
+  const handleAcknowledgeSos = async (alertId: number) => {
+    if (!sessionToken || acknowledgingId !== null) return;
+    setAcknowledgingId(alertId);
+    try {
+      const res = await fetch(`/api/emergency/sos/${alertId}/acknowledge`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${sessionToken}` }
+      });
+      if (!res.ok) return;
+      const updated = await res.json();
+      setSosAlerts((prev) =>
+        prev.map((item) => (item.id === alertId ? { ...item, status: updated.status || 'ACKNOWLEDGED' } : item))
+      );
+      setNotifications((prev) => [
+        `SOS alert #${alertId} acknowledged at ${new Date().toLocaleTimeString()}.`,
+        ...prev
+      ]);
+      playBeep(880, 0.1);
+    } catch (err) {
+      console.error('Failed to acknowledge SOS alert:', err);
+    } finally {
+      setAcknowledgingId(null);
+    }
+  };
 
   const handleTabChange = (tab: DashboardTab) => {
     playBeep(650, 0.08);
@@ -642,9 +668,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         {sosAlerts.map((alert: any) => (
                           <div key={alert.id} className="p-3 bg-[#EFE8D8] rounded-xl border border-[#E6DDC9] flex flex-col gap-1 text-[11px] font-mono-code text-slate-700">
                             <div className="flex justify-between items-center border-b border-[#E6DDC9]/40 pb-1.5 mb-1">
-                              <span className="text-rose-600 font-bold font-display text-[10px] uppercase">
-                                STATUS: {alert.status}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className={`font-bold font-display text-[10px] uppercase ${
+                                  alert.status === 'ACTIVE' ? 'text-rose-600' : 'text-emerald-600'
+                                }`}>
+                                  STATUS: {alert.status}
+                                </span>
+                                {alert.status === 'ACTIVE' && (
+                                  <button
+                                    type="button"
+                                    disabled={acknowledgingId === alert.id}
+                                    onClick={() => handleAcknowledgeSos(alert.id)}
+                                    className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-mono-code font-bold transition-colors disabled:opacity-50"
+                                  >
+                                    {acknowledgingId === alert.id ? 'Updating...' : 'Acknowledge'}
+                                  </button>
+                                )}
+                              </div>
                               <span className="text-slate-400 text-[9px]">
                                 {new Date(alert.timestamp).toLocaleString()}
                               </span>
@@ -676,7 +716,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     {/* Support feedback logs list (5 cols) */}
                     <div className="md:col-span-5 flex flex-col gap-3">
                       <span className="text-[9px] font-mono-code text-slate-500 font-bold uppercase tracking-wider block">
-                        ✉️ support requests ({supportRequests.length})
+                        ✉️ Support Requests ({supportRequests.length})
                       </span>
 
                       <div className="flex flex-col gap-2 max-h-[260px] overflow-y-auto pr-1">
