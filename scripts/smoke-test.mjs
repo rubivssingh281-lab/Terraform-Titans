@@ -437,6 +437,24 @@ async function main() {
     assert(Array.isArray(listA.data) && listA.data.some((p) => p.text === keep), "user B wiped user A's history");
   });
 
+  await check('sos: isolates alerts per patient and ignores unauthenticated patientId spoofing', async () => {
+    const privateMsg = `Private SOS A ${unique()}`;
+    const created = await api('POST', '/api/emergency/sos', { message: privateMsg, latitude: 0, longitude: 0 }, userA.token);
+    assert(created.status === 201 && created.data.id, `create SOS HTTP ${created.status}`);
+
+    const listB = await api('GET', '/api/emergency/sos?limit=50', null, userB.token);
+    assert(listB.status === 200 && !listB.data.some((a) => a.id === created.data.id), 'user B can see user A SOS alert');
+
+    const ackB = await api('PATCH', `/api/emergency/sos/${created.data.id}/acknowledge`, null, userB.token);
+    assert(ackB.status === 404, `user B should not acknowledge user A SOS alert, got ${ackB.status}`);
+
+    const spoofMsg = `Spoofed SOS ${unique()}`;
+    const spoofed = await api('POST', '/api/emergency/sos', { patientId: userA.id, message: spoofMsg, latitude: 0, longitude: 0 });
+    assert(spoofed.status === 201, `anon SOS HTTP ${spoofed.status}`);
+    const listA = await api('GET', '/api/emergency/sos?limit=50', null, userA.token);
+    assert(listA.status === 200 && !listA.data.some((a) => a.message === spoofMsg), 'unauthenticated SOS spoofed user A patientId');
+  });
+
   // ---------- Password reset ----------
   await check('reset: forgot-password responds for a known email', async () => {
     const r = await api('POST', '/api/auth/forgot-password', { email: userB.email });

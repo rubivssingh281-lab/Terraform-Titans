@@ -11,5 +11,7 @@ export function isRemoteDeviceConnected(
 ): boolean {
   return presence.deviceConnected
     && presence.lastDeviceActivityAt !== undefined
+    && Number.isFinite(presence.lastDeviceActivityAt)
+    && Number.isFinite(now)
     && now - presence.lastDeviceActivityAt < REMOTE_DEVICE_TIMEOUT_MS;
 }

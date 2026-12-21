@@ -28,3 +28,9 @@ test('remote presence requires both a connected state and a heartbeat', () => {
   assert.equal(isRemoteDeviceConnected({ deviceConnected: false, lastDeviceActivityAt: 100 }, 100), false);
   assert.equal(isRemoteDeviceConnected({ deviceConnected: true }, 100), false);
 });
+
+test('remote presence rejects non-finite timestamps', () => {
+  assert.equal(isRemoteDeviceConnected({ deviceConnected: true, lastDeviceActivityAt: Number.NaN }, 100), false);
+  assert.equal(isRemoteDeviceConnected({ deviceConnected: true, lastDeviceActivityAt: Number.POSITIVE_INFINITY }, 100), false);
+  assert.equal(isRemoteDeviceConnected({ deviceConnected: true, lastDeviceActivityAt: 100 }, Number.NaN), false);
+});
