@@ -327,18 +327,8 @@ export default function App() {
       .catch(err => console.warn('Could not load phrase history:', err));
   }, [isLoggedIn, sessionToken]);
 
-  // Handle Login Success
-  const handleLoginSuccess = (patientData: PatientData, token: string): void => {
-    if (!isPatientData(patientData) || typeof token !== 'string' || !token.trim()) {
-      console.warn('Rejected login data with an invalid patient or session token.');
-      return;
-    }
-
-    localStorage.setItem('echolytix_session_token', token);
-    localStorage.setItem('echolytix_logged_in', 'true');
+  const syncPatientProfileCache = (patientData: PatientData): void => {
     localStorage.setItem('echolytix_patient', JSON.stringify(patientData));
-    
-    // Sync local storage profile cache for other components
     localStorage.setItem('profile_patient_name', patientData.name || '');
     localStorage.setItem('profile_patient_age', String(patientData.age || ''));
     localStorage.setItem('profile_medical_id', patientData.medical_id || '');
@@ -348,6 +338,18 @@ export default function App() {
     localStorage.setItem('profile_tts_speed', String(patientData.tts_speed || '1.0'));
     localStorage.setItem('profile_blink_threshold', String(patientData.blink_threshold || '0.18'));
     localStorage.setItem('profile_commit_delay', String(patientData.commit_delay || '1800'));
+  };
+
+  // Handle Login Success
+  const handleLoginSuccess = (patientData: PatientData, token: string): void => {
+    if (!isPatientData(patientData) || typeof token !== 'string' || !token.trim()) {
+      console.warn('Rejected login data with an invalid patient or session token.');
+      return;
+    }
+
+    localStorage.setItem('echolytix_session_token', token);
+    localStorage.setItem('echolytix_logged_in', 'true');
+    syncPatientProfileCache(patientData);
 
     setPatient(patientData);
     setSessionToken(token);
@@ -401,7 +403,7 @@ export default function App() {
       return;
     }
     setPatient(updatedPatient);
-    localStorage.setItem('echolytix_patient', JSON.stringify(updatedPatient));
+    syncPatientProfileCache(updatedPatient);
   };
 
   // Save new phrase to Backend SQLite DB (Protected Route)

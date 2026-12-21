@@ -156,7 +156,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
 
     const payload = {
-      id: patient?.id,
       name: patientName,
       age: Number(patientAge || 0),
       medical_id: medicalId,
