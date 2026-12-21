@@ -94,6 +94,12 @@ async function registerAndLogin(label) {
   return { email, id: reg.data.id, token: login.data.sessionToken };
 }
 
+/**
+ * @param {{ read: () => Promise<{ done: boolean, value?: Uint8Array }> }} reader
+ * @param {(buffer: string) => boolean} predicate
+ * @param {number} timeoutMs
+ * @returns {Promise<string>}
+ */
 export async function readUntil(reader, predicate, timeoutMs) {
   const decoder = new TextDecoder();
   let buffer = '';
