@@ -101,6 +101,9 @@ async function registerAndLogin(label) {
  * @returns {Promise<string>}
  */
 export async function readUntil(reader, predicate, timeoutMs) {
+  if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new RangeError('timeoutMs must be a positive finite number.');
+  }
   const decoder = new TextDecoder();
   let buffer = '';
   const deadline = Date.now() + timeoutMs;

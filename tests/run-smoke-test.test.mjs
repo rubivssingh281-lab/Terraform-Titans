@@ -83,6 +83,18 @@ test('readUntil consumes an event that arrives between timed-out reads', async (
   assert.equal(readCalls, 1);
 });
 
+test('readUntil rejects invalid timeout values before reading', async () => {
+  let readCalls = 0;
+  const reader = { read() { readCalls += 1; } };
+  for (const timeoutMs of [0, -1, NaN, Infinity, '10']) {
+    await assert.rejects(
+      readUntil(reader, () => false, timeoutMs),
+      /timeoutMs must be a positive finite number/,
+    );
+  }
+  assert.equal(readCalls, 0);
+});
+
 test('waitForServer rejects invalid timing options before fetching', async () => {
   let fetchCalled = false;
   await assert.rejects(
