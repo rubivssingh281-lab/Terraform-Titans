@@ -101,6 +101,9 @@ async function registerAndLogin(label) {
  * @returns {Promise<string>}
  */
 export async function readUntil(reader, predicate, timeoutMs) {
+  if (!reader || typeof reader.read !== 'function') {
+    throw new TypeError('reader must provide a read() method.');
+  }
   if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new RangeError('timeoutMs must be a positive finite number.');
   }

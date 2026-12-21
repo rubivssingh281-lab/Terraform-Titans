@@ -95,6 +95,15 @@ test('readUntil rejects invalid timeout values before reading', async () => {
   assert.equal(readCalls, 0);
 });
 
+test('readUntil rejects readers without a read method', async () => {
+  for (const reader of [null, {}, { read: true }]) {
+    await assert.rejects(
+      readUntil(reader, () => false, 10),
+      /reader must provide a read\(\) method/,
+    );
+  }
+});
+
 test('waitForServer rejects invalid timing options before fetching', async () => {
   let fetchCalled = false;
   await assert.rejects(
