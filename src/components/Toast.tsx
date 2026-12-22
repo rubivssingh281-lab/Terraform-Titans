@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -34,13 +34,18 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
   onDismiss
 }) => {
   const { id, type, message, duration = 4000 } = toast;
+  const onDismissRef = useRef(onDismiss);
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      onDismiss(id);
+      onDismissRef.current(id);
     }, duration);
     return () => clearTimeout(timer);
-  }, [id, duration, onDismiss]);
+  }, [id, duration]);
 
   const config = {
     success: {
@@ -65,16 +70,19 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
     }
   }[type];
 
+  const role = type === 'error' || type === 'warning' ? 'alert' : 'status';
+
   return (
     <div
-      role="alert"
+      role={role}
+      aria-live={role === 'alert' ? 'assertive' : 'polite'}
       className={`pointer-events-auto flex items-center justify-between gap-3 p-3.5 rounded-xl border shadow-lg transition-all animate-fade-in ${config.bg}`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <span className={`material-symbols-outlined text-lg shrink-0 ${config.iconColor}`}>
           {config.icon}
         </span>
-        <p className="text-xs font-mono-code font-medium leading-tight truncate">
+        <p className="text-xs font-mono-code font-medium leading-tight break-words">
           {message}
         </p>
       </div>
