@@ -58,11 +58,13 @@ import { isRemoteDeviceConnected } from "./src/utils/remote-presence.ts";
 // Initialize Database schema & default data
 initDatabase();
 
-// Periodically purge expired sessions and stale password reset OTPs every 30 minutes
+// Periodically purge expired sessions, password reset OTPs, and expired cache entries every 30 minutes
 const tokenCleanupTimer = setInterval(() => {
   try {
     purgeExpiredSessions();
     purgeExpiredPasswordResets();
+    publicDataCache.prune();
+    sosIdempotencyCache.prune();
   } catch (err) {
     console.error("Scheduled token TTL cleanup error:", err);
   }
@@ -451,8 +453,8 @@ function escapeCsvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-// Lightweight TTL In-Memory Cache for read-heavy public endpoints
-function createTtlCache(ttlMs = 60_000) {
+// Lightweight TTL In-Memory Cache for read-heavy public endpoints and idempotency keys
+function createTtlCache(ttlMs = 60_000, maxEntries = 5_000) {
   const store = new Map<string, { value: unknown; expiresAt: number }>();
   return {
     get<T>(key: string): T | undefined {
@@ -465,10 +467,27 @@ function createTtlCache(ttlMs = 60_000) {
       return entry.value as T;
     },
     set(key: string, value: unknown): void {
+      if (store.size >= maxEntries && !store.has(key)) {
+        const oldestKey = store.keys().next().value;
+        if (oldestKey !== undefined) {
+          store.delete(oldestKey);
+        }
+      }
       store.set(key, { value, expiresAt: Date.now() + ttlMs });
     },
     invalidate(key: string): void {
       store.delete(key);
+    },
+    prune(): number {
+      const now = Date.now();
+      let removed = 0;
+      for (const [key, entry] of store.entries()) {
+        if (now > entry.expiresAt) {
+          store.delete(key);
+          removed += 1;
+        }
+      }
+      return removed;
     }
   };
 }
