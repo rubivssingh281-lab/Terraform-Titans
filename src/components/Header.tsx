@@ -184,9 +184,11 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Emergency SOS Trigger */}
         <button
+          type="button"
           onClick={isLoggedIn ? onOpenSos : () => onSelectTab('dashboard')}
           aria-label={isLoggedIn ? 'Open emergency SOS' : 'Sign in to use emergency SOS'}
           aria-disabled={!isLoggedIn}
+          aria-keyshortcuts="Alt+E"
           className={`bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/30 rounded-full px-4 py-1.5 font-mono-code text-xs font-bold tracking-widest flex items-center gap-1.5 transition-all active:scale-95 shadow-[0_0_12px_rgba(244,63,94,0.15)] ${
             !isLoggedIn ? 'opacity-60 cursor-not-allowed' : ''
           }`}
