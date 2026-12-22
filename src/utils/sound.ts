@@ -2,13 +2,18 @@
 
 let audioCtx: AudioContext | null = null;
 
+function clampAudioParam(value: number, fallback = 1.0, min = 0.5, max = 2.0): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
     audioCtx = new AudioContextClass();
   }
   if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
+    audioCtx.resume().catch(() => undefined);
   }
   return audioCtx;
 }
@@ -75,8 +80,8 @@ export function speakText(text: string, voiceName?: string, rate?: number, pitch
     const savedRate = localStorage.getItem('profile_tts_speed');
     speechRate = savedRate ? parseFloat(savedRate) : 1.0;
   }
-  utterance.rate = speechRate;
-  utterance.pitch = pitch;
+  utterance.rate = clampAudioParam(speechRate, 1.0, 0.5, 2.0);
+  utterance.pitch = clampAudioParam(pitch, 1.0, 0.5, 2.0);
 
   if (voiceName) {
     const voices = window.speechSynthesis.getVoices();
