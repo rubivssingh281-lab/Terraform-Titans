@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { copyTextToClipboard } from '../utils/clipboard';
 
 interface Props {
   children: ReactNode;
@@ -14,12 +15,21 @@ interface State {
 }
 
 export class ErrorBoundary extends Component<Props, State> {
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
   public state: State = {
     hasError: false,
     error: null,
     errorInfo: null,
     copied: false
   };
+
+  public componentWillUnmount() {
+    if (this.copiedTimer !== null) {
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = null;
+    }
+  }
 
   public static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error };
@@ -41,15 +51,25 @@ export class ErrorBoundary extends Component<Props, State> {
         `User Agent: ${navigator.userAgent}`
       ].join('\n\n');
 
-      await navigator.clipboard.writeText(report);
+      await copyTextToClipboard(report, navigator.clipboard);
+      if (this.copiedTimer !== null) {
+        clearTimeout(this.copiedTimer);
+      }
       this.setState({ copied: true });
-      setTimeout(() => this.setState({ copied: false }), 3000);
+      this.copiedTimer = setTimeout(() => {
+        this.copiedTimer = null;
+        this.setState({ copied: false });
+      }, 3000);
     } catch {
       // Fallback if clipboard API is restricted
     }
   };
 
   private handleReset = () => {
+    if (this.copiedTimer !== null) {
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = null;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null, copied: false });
     if (this.props.onReset) {
       this.props.onReset();
