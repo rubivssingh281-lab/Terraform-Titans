@@ -39,6 +39,8 @@ test('text-to-Morse encoding round-trips supported text and normalizes whitespac
 test('Morse-to-text decoding supports slash and bar word separators', () => {
   assert.equal(translateMorseToText('...  --- / ...  ---'), 'SO SO');
   assert.equal(translateMorseToText('...  ---|...  ---'), 'SO SO');
+  assert.equal(translateMorseToText(' / ...  --- | / '), 'SO');
   assert.equal(translateMorseToText(''), '');
+  assert.equal(translateMorseToText('   '), '');
   assert.equal(translateMorseToText('......'), '?');
 });

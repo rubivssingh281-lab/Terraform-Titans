@@ -46,15 +46,8 @@ export function translateMorseToText(morseSequence: string): string {
   const words = morseSequence.trim().split(/\s*[\/|]\s*/);
 
   return words
-    .map(word => {
-      const letters = word.split(/\s{2,}/).filter(Boolean);
-      return letters
-        .map(letter => {
-          const normalized = letter.trim().replace(/·/g, '.').replace(/—/g, '-').replace(/\s/g, '');
-          return REVERSE_MORSE_MAP[normalized] || '?';
-        })
-        .join('');
-    })
+    .map(word => word.trim())
     .filter(Boolean)
+    .map(word => word.split(/\s{2,}/).filter(Boolean).map(translateMorseSymbolToChar).join(''))
     .join(' ');
 }
