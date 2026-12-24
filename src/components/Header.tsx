@@ -13,6 +13,15 @@ interface HeaderProps {
   onOpenShortcuts?: () => void;
 }
 
+const NAV_ITEMS: { tab: NavTab; icon: string; label: string; shortcuts: string; requiresAuth?: boolean }[] = [
+  { tab: 'dashboard', icon: 'home', label: 'Dashboard', shortcuts: 'Alt+1 Alt+D' },
+  { tab: 'blink', icon: 'visibility', label: 'Blink', shortcuts: 'Alt+2 Alt+B', requiresAuth: true },
+  { tab: 'sign', icon: 'front_hand', label: 'Sign', shortcuts: 'Alt+3 Alt+S', requiresAuth: true },
+  { tab: 'morse', icon: 'keyboard', label: 'Morse', shortcuts: 'Alt+4 Alt+M', requiresAuth: true },
+  { tab: 'tts', icon: 'record_voice_over', label: 'TTS', shortcuts: 'Alt+5 Alt+T', requiresAuth: true },
+  { tab: 'remote', icon: 'devices', label: 'Remote', shortcuts: 'Alt+6 Alt+R', requiresAuth: true },
+];
+
 export const Header: React.FC<HeaderProps> = ({ 
   currentTab, 
   onSelectTab, 
@@ -54,105 +63,30 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Desktop Navigation Links */}
       <nav className="hidden md:flex items-center gap-1 lg:gap-2" aria-label="Primary navigation">
-        <button
-          type="button"
-          onClick={() => onSelectTab('dashboard')}
-          aria-current={currentTab === 'dashboard' ? 'page' : undefined}
-          aria-keyshortcuts="Alt+1 Alt+D"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'dashboard'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          }`}
-        >
-          <span className="material-symbols-outlined text-sm">home</span>
-          Dashboard
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('blink')}
-          aria-current={currentTab === 'blink' ? 'page' : undefined}
-          aria-disabled={!isLoggedIn}
-          aria-keyshortcuts="Alt+2 Alt+B"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'blink'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          } ${!isLoggedIn ? 'opacity-60' : ''}`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {!isLoggedIn ? 'lock' : 'visibility'}
-          </span>
-          Blink
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('sign')}
-          aria-current={currentTab === 'sign' ? 'page' : undefined}
-          aria-disabled={!isLoggedIn}
-          aria-keyshortcuts="Alt+3 Alt+S"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'sign'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          } ${!isLoggedIn ? 'opacity-60' : ''}`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {!isLoggedIn ? 'lock' : 'front_hand'}
-          </span>
-          Sign
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('morse')}
-          aria-current={currentTab === 'morse' ? 'page' : undefined}
-          aria-disabled={!isLoggedIn}
-          aria-keyshortcuts="Alt+4 Alt+M"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'morse'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          } ${!isLoggedIn ? 'opacity-60' : ''}`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {!isLoggedIn ? 'lock' : 'keyboard'}
-          </span>
-          Morse
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('tts')}
-          aria-current={currentTab === 'tts' ? 'page' : undefined}
-          aria-disabled={!isLoggedIn}
-          aria-keyshortcuts="Alt+5 Alt+T"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'tts'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          } ${!isLoggedIn ? 'opacity-60' : ''}`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {!isLoggedIn ? 'lock' : 'record_voice_over'}
-          </span>
-          TTS
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('remote')}
-          aria-current={currentTab === 'remote' ? 'page' : undefined}
-          aria-disabled={!isLoggedIn}
-          aria-keyshortcuts="Alt+6 Alt+R"
-          className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
-            currentTab === 'remote'
-              ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
-          } ${!isLoggedIn ? 'opacity-60' : ''}`}
-        >
-          <span className="material-symbols-outlined text-sm">
-            {!isLoggedIn ? 'lock' : 'devices'}
-          </span>
-          Remote
-        </button>
+        {NAV_ITEMS.map(({ tab, icon, label, shortcuts, requiresAuth }) => {
+          const isActive = currentTab === tab;
+          const isLocked = Boolean(requiresAuth && !isLoggedIn);
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => onSelectTab(tab)}
+              aria-current={isActive ? 'page' : undefined}
+              aria-disabled={requiresAuth ? !isLoggedIn : undefined}
+              aria-keyshortcuts={shortcuts}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-mono-code font-semibold transition-all flex items-center gap-1.5 ${
+                isActive
+                  ? 'bg-indigo-500/15 text-indigo-600 border border-indigo-500/30 shadow-[0_0_12px_rgba(99,102,241,0.15)]'
+                  : 'text-slate-500 hover:text-slate-900 hover:bg-black/5'
+              } ${isLocked ? 'opacity-60' : ''}`}
+            >
+              <span className="material-symbols-outlined text-sm">
+                {isLocked ? 'lock' : icon}
+              </span>
+              {label}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Action Controls: Accessibility Contrast Toggle, Shortcuts Guide & Emergency SOS */}
