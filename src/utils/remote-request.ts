@@ -1,4 +1,5 @@
 import type { RemoteEventType, RemoteEventValues } from './remote';
+import { parseRemoteBeepValue } from './remote-events.ts';
 
 export type ParsedRemoteEvent = {
   [T in RemoteEventType]: { code: string; type: T; value: RemoteEventValues[T] };
@@ -60,16 +61,8 @@ export function parseRemoteEventRequest(payload: unknown): RemoteEventParseResul
     };
   }
   if (payload.type === 'beep') {
-    if (!isRecord(payload.value)
-      || typeof payload.value.freq !== 'number'
-      || !Number.isFinite(payload.value.freq)
-      || payload.value.freq < 20
-      || payload.value.freq > 20000
-      || (payload.value.duration !== undefined
-        && (typeof payload.value.duration !== 'number'
-          || !Number.isFinite(payload.value.duration)
-          || payload.value.duration < 0
-          || payload.value.duration > 5))) {
+    const beep = parseRemoteBeepValue(payload.value);
+    if (!beep) {
       return { ok: false, error: 'Beep events require a frequency from 20–20000 Hz and duration from 0–5 seconds.' };
     }
     return {
@@ -77,10 +70,7 @@ export function parseRemoteEventRequest(payload: unknown): RemoteEventParseResul
       event: {
         code: payload.code,
         type: 'beep',
-        value: {
-          freq: payload.value.freq,
-          ...(typeof payload.value.duration === 'number' ? { duration: payload.value.duration } : {}),
-        },
+        value: beep,
       },
     };
   }
