@@ -9,15 +9,19 @@ export function parsePairingCode(payload: unknown): string {
   return payload.code;
 }
 
+export function isValidIpv4(value: string): boolean {
+  const parts = value.split('.');
+  return parts.length === 4
+    && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
 export function parseRemoteServerIp(payload: unknown): string | null {
   if (!isRecord(payload) || !Array.isArray(payload.ips)) {
     throw new TypeError('Remote network response did not contain an IP address list.');
   }
 
   const address = payload.ips.find((candidate): candidate is string => (
-    typeof candidate === 'string'
-    && candidate.split('.').length === 4
-    && candidate.split('.').every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+    typeof candidate === 'string' && isValidIpv4(candidate)
   ));
 
   return address ?? null;

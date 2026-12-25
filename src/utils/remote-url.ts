@@ -1,3 +1,5 @@
+import { isValidIpv4 } from './remote-session.ts';
+
 export interface RemotePairingLocation {
   hostname: string;
   host: string;
@@ -13,13 +15,10 @@ function isLoopback(hostname: string): boolean {
 }
 
 function isPrivateIpv4(hostname: string): boolean {
-  const parts = hostname.split('.').map(Number);
-  if (
-    parts.length !== 4
-    || parts.some((part, index) => !/^\d{1,3}$/.test(hostname.split('.')[index]) || part > 255)
-  ) {
+  if (!isValidIpv4(hostname)) {
     return false;
   }
+  const parts = hostname.split('.').map(Number);
 
   return parts[0] === 10
     || parts[0] === 127
@@ -34,8 +33,9 @@ export function buildRemotePairingUrl(location: RemotePairingLocation): string {
 
   const hostname = location.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const isLoopbackHost = isLoopback(hostname);
-  const resolvedHost = isLoopbackHost && location.serverIp
-    ? `${location.serverIp}:${location.port || '3000'}`
+  const validServerIp = location.serverIp && isValidIpv4(location.serverIp) ? location.serverIp : '';
+  const resolvedHost = isLoopbackHost && validServerIp
+    ? `${validServerIp}:${location.port || '3000'}`
     : location.host;
   if (!resolvedHost || /[\s/?#@]/.test(resolvedHost)) {
     throw new TypeError('Pairing links require a valid host authority.');

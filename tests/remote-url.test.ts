@@ -51,6 +51,14 @@ test('pairing URL builder preserves bracketed IPv6 authorities', () => {
   }), /^http:\/\/\[::1\]:5173\//);
 });
 
+test('pairing URL builder ignores malformed detected server IPs', () => {
+  const url = new URL(buildRemotePairingUrl({
+    ...baseLocation,
+    serverIp: 'not-an-ip',
+  }));
+  assert.equal(url.origin, 'http://localhost:3000');
+});
+
 test('pairing URL builder rejects invalid codes and URL hosts', () => {
   assert.throws(() => buildRemotePairingUrl({ ...baseLocation, code: '12x456' }), /six-digit/);
   assert.throws(
