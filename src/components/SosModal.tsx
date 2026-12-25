@@ -8,7 +8,6 @@ interface SosModalProps {
 
 export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
   const [sirenActive, setSirenActive] = useState<boolean>(true);
-  const [patientId, setPatientId] = useState<number | null>(null);
   const [patientName, setPatientName] = useState<string>('Sachin Gupta');
   const [caregiverName, setCaregiverName] = useState<string>('Saksham');
   const [caregiverPhone, setCaregiverPhone] = useState<string>('');
@@ -24,13 +23,15 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (!isOpen) return;
 
+    let active = true;
+    const abortController = new AbortController();
+
     // Reset dispatch states
     setDispatchSuccess(false);
     setIsDispatching(true);
 
     // 1. Fetch patient profile details
     const stored = localStorage.getItem('echolytix_patient');
-    let loadedId: number | null = null;
     let loadedName = 'Sachin Gupta';
     let loadedCaregiver = 'Saksham';
     let loadedPhone = '';
@@ -38,10 +39,6 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
     if (stored) {
       try {
         const p = JSON.parse(stored);
-        if (p.id) {
-          loadedId = Number(p.id);
-          setPatientId(loadedId);
-        }
         if (p.name) {
           loadedName = p.name;
           setPatientName(p.name);
@@ -64,18 +61,20 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
     setGpsError('');
 
     const handleLocationSuccess = (position: GeolocationPosition) => {
+      if (!active) return;
       const lat = position.coords.latitude;
       const lng = position.coords.longitude;
       setGpsCoords({ lat, lng });
       setIsGpsLoading(false);
-      triggerSosDispatch(loadedId, loadedName, loadedCaregiver, lat, lng);
+      triggerSosDispatch(loadedName, loadedCaregiver, lat, lng, abortController.signal, () => active);
     };
 
     const handleLocationError = (error: GeolocationPositionError) => {
+      if (!active) return;
       console.warn("GPS Geolocation failed. Using default mock coordinates:", error.message);
       setGpsError(error.message);
       setIsGpsLoading(false);
-      triggerSosDispatch(loadedId, loadedName, loadedCaregiver, 28.627, 77.372);
+      triggerSosDispatch(loadedName, loadedCaregiver, 28.627, 77.372, abortController.signal, () => active);
     };
 
     if (navigator.geolocation) {
@@ -87,10 +86,12 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
     } else {
       setGpsError("Geolocation not supported");
       setIsGpsLoading(false);
-      triggerSosDispatch(loadedId, loadedName, loadedCaregiver, 28.627, 77.372);
+      triggerSosDispatch(loadedName, loadedCaregiver, 28.627, 77.372, abortController.signal, () => active);
     }
 
     return () => {
+      active = false;
+      abortController.abort();
       stopDistressLoops();
     };
   }, [isOpen]);
@@ -106,11 +107,12 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
 
   // Dispatch SOS payload to server backend
   const triggerSosDispatch = (
-    pId: number | null,
     pName: string,
     cName: string,
     lat: number,
-    lng: number
+    lng: number,
+    signal: AbortSignal,
+    isActive: () => boolean
   ) => {
     const sosMessage = `EMERGENCY: Patient "${pName}" requires urgent assistance. Please contact caregiver "${cName}".`;
 
@@ -130,6 +132,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
 
     fetch('/api/emergency/sos', {
       method: 'POST',
+      signal,
       headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
@@ -142,12 +145,14 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
       })
     })
       .then(res => {
+        if (!isActive()) return;
         if (res.ok) {
           setDispatchSuccess(true);
         }
         setIsDispatching(false);
       })
       .catch(err => {
+        if (signal.aborted || !isActive()) return;
         console.error("SOS dispatch network request failed:", err);
         setIsDispatching(false);
       });
