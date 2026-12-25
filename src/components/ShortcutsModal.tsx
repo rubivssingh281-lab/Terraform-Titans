@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 export type FontScale = '100' | '115' | '130';
 
@@ -33,6 +33,20 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
   fontScale,
   onChangeFontScale,
 }) => {
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    closeButtonRef.current?.focus();
+
+    return () => {
+      previouslyFocused?.focus();
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
@@ -58,10 +72,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="Close accessibility guide"
-            className="w-8 h-8 rounded-full hover:bg-black/5 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors"
+            className="w-8 h-8 rounded-full hover:bg-black/5 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <span className="material-symbols-outlined text-lg">close</span>
           </button>
