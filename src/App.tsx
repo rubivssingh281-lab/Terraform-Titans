@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthPortal } from './components/AuthPortal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import type { FontScale } from './components/ShortcutsModal';
+import { isKeyboardTargetInteractive } from './utils/keyboard';
 
 // Route-level code splitting for heavy assistive & MediaPipe WASM modules
 const Dashboard = lazy(() => import('./components/Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -180,14 +181,8 @@ export default function App() {
         }
       }
 
-      // Do not intercept hotkeys when editing inputs, textareas, or contentEditable nodes
-      const activeEl = document.activeElement;
-      const isInput = activeEl && (
-        activeEl.tagName === 'INPUT' ||
-        activeEl.tagName === 'TEXTAREA' ||
-        (activeEl as HTMLElement).isContentEditable
-      );
-      if (isInput) return;
+      // Do not intercept hotkeys when focus is inside interactive controls
+      if (isKeyboardTargetInteractive(document.activeElement)) return;
 
       if (e.key === '?' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
