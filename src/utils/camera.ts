@@ -12,7 +12,7 @@ export function watchCameraTrackEnd(
     onEnded();
   };
 
-  if (tracks.some((track) => track.readyState === 'ended')) {
+  if (tracks.length === 0 || tracks.some((track) => track.readyState === 'ended')) {
     handleEnded();
     return () => undefined;
   }

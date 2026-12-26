@@ -74,3 +74,14 @@ test('camera track interruption is reported once and listener cleanup prevents s
   liveTrack.end();
   assert.equal(interruptions, 1);
 });
+
+test('camera track watcher reports interruption when no video tracks exist', () => {
+  const stream = { getVideoTracks: () => [] } as unknown as MediaStream;
+  let interruptions = 0;
+  const removeListener = watchCameraTrackEnd(stream, () => {
+    interruptions += 1;
+  });
+
+  assert.equal(interruptions, 1);
+  removeListener();
+});
