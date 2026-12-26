@@ -30,6 +30,9 @@ export function updateBlinkEpisode(
   frame: BlinkFrameInput,
 ): BlinkFrameResult {
   const { leftClosed, rightClosed, isTracking, now } = frame;
+  if (!isTracking || !Number.isFinite(now)) {
+    return { state: createBlinkEpisodeState(), wink: false };
+  }
   const bothClosed = leftClosed && rightClosed;
   const oneClosed = leftClosed !== rightClosed;
   let state = previous;
@@ -45,15 +48,14 @@ export function updateBlinkEpisode(
   } else {
     if (previous.blinkStartedAt !== null) {
       const duration = now - previous.blinkStartedAt;
-      if (isTracking && duration >= 120 && duration < 2000) {
+      if (duration >= 120 && duration < 2000) {
         symbol = duration < 400 ? '.' : '-';
       }
     }
 
     if (oneClosed) {
       const winkStartedAt = previous.winkStartedAt ?? now;
-      const winkTriggered = previous.winkTriggered
-        || (isTracking && now - winkStartedAt > 300);
+      const winkTriggered = previous.winkTriggered || now - winkStartedAt > 300;
       state = {
         blinkStartedAt: null,
         winkStartedAt,

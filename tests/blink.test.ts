@@ -226,3 +226,31 @@ test('sustained winks emit once per closed-eye episode', () => {
   });
   assert.equal(nextSustained.wink, true);
 });
+
+test('blink episode resets on paused tracking or non-finite timestamps', () => {
+  const closed = updateBlinkEpisode(createBlinkEpisodeState(), {
+    leftClosed: true,
+    rightClosed: true,
+    isTracking: true,
+    now: 1000,
+  });
+  const paused = updateBlinkEpisode(closed.state, {
+    leftClosed: false,
+    rightClosed: false,
+    isTracking: false,
+    now: 1200,
+  });
+  assert.equal(paused.symbol, undefined);
+  assert.equal(paused.wink, false);
+  assert.deepEqual(paused.state, createBlinkEpisodeState());
+
+  const invalid = updateBlinkEpisode(closed.state, {
+    leftClosed: true,
+    rightClosed: true,
+    isTracking: true,
+    now: Number.NaN,
+  });
+  assert.equal(invalid.symbol, undefined);
+  assert.equal(invalid.wink, false);
+  assert.deepEqual(invalid.state, createBlinkEpisodeState());
+});
