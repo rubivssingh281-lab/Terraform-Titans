@@ -1,4 +1,5 @@
 import blinkModelWeights from '../data/blink_model_weights.json';
+import { softmax } from './math.ts';
 
 export type BlinkState = 'OPEN' | 'BLINK' | 'WINK';
 
@@ -55,10 +56,7 @@ export function predictBlink(
       0,
     )
   ));
-  const maxLogit = Math.max(...logits);
-  const exponentials = logits.map((logit) => Math.exp(logit - maxLogit));
-  const total = exponentials.reduce((sum, value) => sum + value, 0);
-  const probabilities = exponentials.map((value) => value / total);
+  const probabilities = softmax(logits);
 
   const mappedProbabilities: Record<BlinkState, number> = {
     OPEN: 0,

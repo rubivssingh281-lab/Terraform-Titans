@@ -1,4 +1,5 @@
 import morseModelWeights from '../data/morse_model_weights.json';
+import { softmax } from './math.ts';
 
 export type TapClass = 'DOT' | 'DASH';
 
@@ -39,10 +40,7 @@ export function predictMorseTap(durationMs: number): TapPrediction {
     throw new Error('Morse tap model output does not match its class labels.');
   }
 
-  const maxLogit = Math.max(...logits);
-  const exponentials = logits.map((logit) => Math.exp(logit - maxLogit));
-  const total = exponentials.reduce((sum, value) => sum + value, 0);
-  const probabilities = exponentials.map((value) => value / total);
+  const probabilities = softmax(logits);
   const result: Record<TapClass, number> = { DOT: 0, DASH: 0 };
   let predictedClass: TapClass | undefined;
   let confidence = -1;
