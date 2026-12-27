@@ -19,6 +19,7 @@ import {
 } from '../utils/camera';
 import { createBlinkEpisodeState, updateBlinkEpisode } from '../utils/blink-episodes';
 import { loadVisionModule } from '../utils/vision';
+import { requestAiCompletion } from '../utils/ai';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -646,20 +647,15 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
     if (!outputContainer.trim()) return;
     setIsAiLoading(true);
     try {
-      const res = await fetch('/api/ai/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: outputContainer,
-          mode: 'blink',
-          context: 'Blink to Morse text expansion'
-        })
+      const data = await requestAiCompletion({
+        text: outputContainer,
+        mode: 'blink',
+        context: 'Blink to Morse text expansion'
       });
-      const data = await res.json();
       if (data.expanded) {
         setOutputContainer(data.expanded);
       }
-      if (data.suggestions) {
+      if (data.suggestions.length > 0) {
         setAiSuggestions(data.suggestions);
       }
     } catch (e) {

@@ -3,6 +3,7 @@ import { TTS_PHRASE_CATEGORIES as FALLBACK_CATEGORIES } from '../data';
 import { speakText } from '../utils/sound';
 import completionModel from '../data/completion_model.json';
 import { sendRemoteEvent } from '../utils/remote';
+import { requestAiCompletion } from '../utils/ai';
 
 interface CategoryItem {
   id?: number;
@@ -103,16 +104,11 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
     if (!textInput.trim()) return;
     setIsAiLoading(true);
     try {
-      const res = await fetch('/api/ai/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: textInput,
-          mode: 'tts',
-          context: 'Refine phrase for clear spoken delivery'
-        })
+      const data = await requestAiCompletion({
+        text: textInput,
+        mode: 'tts',
+        context: 'Refine phrase for clear spoken delivery'
       });
-      const data = await res.json();
       if (data.expanded) {
         setTextInput(data.expanded);
         if (remoteCode) {

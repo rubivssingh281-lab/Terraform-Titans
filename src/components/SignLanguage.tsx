@@ -11,6 +11,7 @@ import {
   watchCameraTrackEnd,
 } from '../utils/camera';
 import { loadVisionModule } from '../utils/vision';
+import { requestAiCompletion } from '../utils/ai';
 
 const EMPTY_FINGERS: FingerStates = { thumb: false, index: false, middle: false, ring: false, pinky: false };
 const FINGER_LABELS: { key: keyof FingerStates; label: string }[] = [
@@ -494,16 +495,11 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
     if (!constructedPhrase.trim()) return;
     setIsAiLoading(true);
     try {
-      const res = await fetch('/api/ai/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: constructedPhrase,
-          mode: 'sign',
-          context: 'Sign language gesture tracking phrase expansion'
-        })
+      const data = await requestAiCompletion({
+        text: constructedPhrase,
+        mode: 'sign',
+        context: 'Sign language gesture tracking phrase expansion'
       });
-      const data = await res.json();
       if (data.expanded) {
         setConstructedPhrase(data.expanded);
         if (remoteCode) {
@@ -511,7 +507,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
           sendRemoteEvent(remoteCode, 'speak', data.expanded);
         }
       }
-      if (data.suggestions) {
+      if (data.suggestions.length > 0) {
         setAiSuggestions(data.suggestions);
       }
     } catch (e) {
