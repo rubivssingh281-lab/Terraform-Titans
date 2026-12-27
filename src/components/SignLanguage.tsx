@@ -10,6 +10,7 @@ import {
   requestCameraStream,
   watchCameraTrackEnd,
 } from '../utils/camera';
+import { loadVisionModule } from '../utils/vision';
 
 const EMPTY_FINGERS: FingerStates = { thumb: false, index: false, middle: false, ring: false, pinky: false };
 const FINGER_LABELS: { key: keyof FingerStates; label: string }[] = [
@@ -93,31 +94,6 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
     { label: 'PAIN', symbol: '✌️', desc: 'Index & middle up together (touching)' },
     { label: 'FOOD', symbol: '🍎', desc: 'Curved fingers forming a cup shape' }
   ];
-
-  // Dynamic ES Module importer with local and remote fallbacks
-  const loadVisionModule = async () => {
-    const urls = [
-      window.location.origin + "/wasm/vision_bundle.mjs",
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/vision_bundle.mjs",
-      "https://unpkg.com/@mediapipe/tasks-vision@0.10.8/vision_bundle.mjs"
-    ];
-    for (const url of urls) {
-      try {
-        const mod = await import(/* @vite-ignore */ url);
-        let wasmPrefix;
-        if (url.startsWith(window.location.origin)) {
-          wasmPrefix = window.location.origin + "/wasm";
-        } else {
-          const prefix = url.substring(0, url.lastIndexOf('/'));
-          wasmPrefix = `${prefix}/wasm`;
-        }
-        return { vision: mod, wasmPrefix };
-      } catch (e) {
-        console.warn(`Failed to import ESM vision from ${url}, trying fallback...`);
-      }
-    }
-    throw new Error("All vision bundle ESM URLs failed to load. Check your internet connection.");
-  };
 
   // Load MediaPipe HandLandmarker on mount
   useEffect(() => {

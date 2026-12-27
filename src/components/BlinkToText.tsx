@@ -18,6 +18,7 @@ import {
   watchCameraTrackEnd,
 } from '../utils/camera';
 import { createBlinkEpisodeState, updateBlinkEpisode } from '../utils/blink-episodes';
+import { loadVisionModule } from '../utils/vision';
 
 interface BlinkToTextProps {
   onAddPhraseHistory: (text: string, mode: 'Blink') => void;
@@ -78,31 +79,6 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
   const blinkEpisodeRef = useRef(createBlinkEpisodeState());
   const lastBlinkTimeRef = useRef<number>(0);
-
-  // Dynamic ES Module importer with local and remote fallbacks
-  const loadVisionModule = async () => {
-    const urls = [
-      window.location.origin + "/wasm/vision_bundle.mjs",
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/vision_bundle.mjs",
-      "https://unpkg.com/@mediapipe/tasks-vision@0.10.8/vision_bundle.mjs"
-    ];
-    for (const url of urls) {
-      try {
-        const mod = await import(/* @vite-ignore */ url);
-        let wasmPrefix;
-        if (url.startsWith(window.location.origin)) {
-          wasmPrefix = window.location.origin + "/wasm";
-        } else {
-          const prefix = url.substring(0, url.lastIndexOf('/'));
-          wasmPrefix = `${prefix}/wasm`;
-        }
-        return { vision: mod, wasmPrefix };
-      } catch (e) {
-        console.warn(`Failed to import ESM vision from ${url}, trying fallback...`);
-      }
-    }
-    throw new Error("All vision bundle ESM URLs failed to load. Check your internet connection.");
-  };
 
   // Load MediaPipe FaceLandmarker on mount
   useEffect(() => {
