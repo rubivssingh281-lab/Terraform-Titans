@@ -114,6 +114,17 @@ function softmax(scores: Record<string, number>, temperature = 11): Record<strin
   return out;
 }
 
+function hasValidHandLandmarks(lm: Landmark[] | undefined | null): lm is Landmark[] {
+  if (!Array.isArray(lm) || lm.length < 21) return false;
+  for (let i = 0; i < 21; i += 1) {
+    const point = lm[i];
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Classify a single hand's 21 landmarks into one of the supported gestures.
  */
@@ -125,7 +136,7 @@ export function classifyGesture(lm: Landmark[] | undefined | null): GesturePredi
     fingers: { thumb: false, index: false, middle: false, ring: false, pinky: false },
     extendedCount: 0,
   };
-  if (!lm || lm.length < 21) return empty;
+  if (!hasValidHandLandmarks(lm)) return empty;
 
   const fingers = getFingerStates(lm);
   const bits = [fingers.thumb, fingers.index, fingers.middle, fingers.ring, fingers.pinky].map(b => (b ? 1 : 0));
