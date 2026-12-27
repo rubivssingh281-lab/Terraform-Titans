@@ -3,7 +3,7 @@ import { BLINK_CAMERA_FEED_URL } from '../data';
 import { speakText, playBeep } from '../utils/sound';
 import blinkModelWeights from '../data/blink_model_weights.json';
 import { sendRemoteEvent } from '../utils/remote';
-import { MORSE_CODE_MAP } from '../utils/morse';
+import { REVERSE_MORSE_MAP } from '../utils/morse';
 import {
   calculateEyeAspectRatios,
   isEyeClosed,
@@ -386,7 +386,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
             sendRemoteEvent(remoteCode, 'beep', { freq: 880, duration: 0.15 });
           }
         } else {
-          const char = MORSE_CODE_MAP[morseBuffer];
+          const char = REVERSE_MORSE_MAP[morseBuffer];
           if (char) {
             setCurrentSpellingWord(prev => prev + char);
             playBeep(1000, 0.15);
@@ -1173,7 +1173,7 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
 
               {/* Ultra-compact grid showing A-Z & 0-9 */}
               <div className="grid grid-cols-6 sm:grid-cols-9 md:grid-cols-6 lg:grid-cols-9 gap-1.5">
-                {Object.entries(MORSE_CODE_MAP)
+                {Object.entries(REVERSE_MORSE_MAP)
                   .filter(([, char]) => /^[A-Z0-9]$/.test(char))
                   .map(([code, char]) => {
                   const matchesBuffer = code === morseBuffer;
