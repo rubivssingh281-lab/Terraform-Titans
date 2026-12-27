@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { SIGN_CAMERA_FEED_URL } from '../data';
 import { speakText, playBeep } from '../utils/sound';
 import { sendRemoteEvent } from '../utils/remote';
-import { classifyGesture, FingerStates } from '../utils/gesture';
+import { classifyGesture, FingerStates, GESTURE_CLASSES } from '../utils/gesture';
 import { HandGlyph, GESTURE_GLYPHS } from './HandGlyph';
 import {
   getCameraErrorMessage,
@@ -70,11 +70,6 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
   const lastAppendedGestureRef = useRef<string>('');
   const gestureHoldStartRef = useRef<number>(0);
   const activeGestureRef = useRef<string>('');
-
-  const gestureOptions = [
-    'HELLO', 'YES', 'NO', 'HELP', 'NEED WATER', 'THANK YOU', 'PLEASE', 'HOW ARE YOU',
-    'GOOD', 'BAD', 'OK', 'STOP', 'SLEEP', 'BATHROOM', 'PAIN', 'FOOD'
-  ];
 
   const phraseCheatSheet = [
     { label: 'HELLO', symbol: '👋', desc: 'Open hand flat, fingers spread' },
@@ -174,9 +169,12 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
       if ('speechSynthesis' in window) {
         const vList = window.speechSynthesis.getVoices();
         setVoices(vList);
-        if (vList.length > 0 && !selectedVoice) {
-          const defaultV = vList.find(v => v.default || v.lang.startsWith('en')) || vList[0];
-          setSelectedVoice(defaultV.name);
+        if (vList.length > 0) {
+          setSelectedVoice((prev) => {
+            if (prev) return prev;
+            const defaultV = vList.find(v => v.default || v.lang.startsWith('en')) || vList[0];
+            return defaultV.name;
+          });
         }
       }
     };
@@ -185,7 +183,13 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
     if ('speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = updateVoices;
     }
-  }, [selectedVoice]);
+
+    return () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = null;
+      }
+    };
+  }, []);
 
   // Frame processing loop when webcam is running
   useEffect(() => {
@@ -451,7 +455,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
     setCurrentGesture(gesture);
     setConfidence(98.5);
     const mockProbs: Record<string, number> = {};
-    for (const g of gestureOptions) {
+    for (const g of GESTURE_CLASSES) {
       mockProbs[g] = g === gesture ? 0.985 : 0.001;
     }
     setProbabilities(mockProbs);
@@ -951,7 +955,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
             <div className="flex flex-col gap-2 mt-1">
               <span className="text-[10px] font-mono-code text-slate-500 uppercase tracking-wider">Prediction Probability</span>
               <div className="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1">
-                {gestureOptions.map(g => {
+                {GESTURE_CLASSES.map(g => {
                   const prob = probabilities[g] || 0;
                   const probPct = (prob * 100).toFixed(1);
                   const isActive = g === currentGesture && prob >= 0.75;
