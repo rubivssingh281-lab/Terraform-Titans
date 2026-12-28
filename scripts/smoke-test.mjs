@@ -241,6 +241,12 @@ async function main() {
     assert(ackedList.status === 200 && ackedList.data.some((a) => a.id === r.data.id), 'acknowledged alert not returned by status filter');
     const missingAck = await api('PATCH', '/api/emergency/sos/999999/acknowledge', null, contentUser.token);
     assert(missingAck.status === 404, `missing ack should 404, got ${missingAck.status}`);
+
+    const htmlOnly = await api('POST', '/api/emergency/sos', { message: '<b></b>', latitude: 0, longitude: 0 }, contentUser.token);
+    assert(htmlOnly.status === 201 && htmlOnly.data.id, `html-only SOS HTTP ${htmlOnly.status}`);
+    const afterHtml = await api('GET', '/api/emergency/sos?limit=20', null, contentUser.token);
+    const fallbackAlert = afterHtml.data.find((a) => a.id === htmlOnly.data.id);
+    assert(fallbackAlert?.message === 'SOS Assistance Required', `expected fallback SOS message, got ${fallbackAlert?.message}`);
   });
 
   await check('POST /api/emergency/sos deduplicates via Idempotency-Key', async () => {

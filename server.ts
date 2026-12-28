@@ -1188,17 +1188,26 @@ app.post("/api/emergency/sos", sosRateLimiter, optionalAuth, (req: any, res) => 
       }
     }
 
-    const lat = latitude !== undefined && latitude !== null ? Number(latitude) : 0;
-    const lng = longitude !== undefined && longitude !== null ? Number(longitude) : 0;
+    const lat = latitude !== undefined && latitude !== null && latitude !== "" ? Number(latitude) : 0;
+    const lng = longitude !== undefined && longitude !== null && longitude !== "" ? Number(longitude) : 0;
 
     // Validate geographic coordinate boundaries (-90 <= lat <= 90, -180 <= lng <= 180)
-    if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lng) || lng < -180 || lng > 180) {
+    if (
+      typeof latitude === "boolean" ||
+      typeof longitude === "boolean" ||
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lng) ||
+      lng < -180 ||
+      lng > 180
+    ) {
       return res.status(400).json({
         error: "Invalid geographic coordinates. Latitude must be between -90 and 90, longitude between -180 and 180."
       });
     }
 
-    const cleanMessage = sanitizeText(message || "SOS Assistance Required", 500);
+    const cleanMessage = sanitizeText(message, 500) || "SOS Assistance Required";
 
     // Conspicuously log distress beacon in server output
     console.log("\n🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨");
