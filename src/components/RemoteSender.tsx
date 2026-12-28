@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BlinkToText } from './BlinkToText';
 import { SignLanguage } from './SignLanguage';
 import { MorseTranslator } from './MorseTranslator';
@@ -19,16 +19,28 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
   const [activeMode, setActiveMode] = useState<SenderSubMode>('menu');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [sosSent, setSosSent] = useState<boolean>(false);
+  const sosResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sosBeepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sosResetTimerRef.current) clearTimeout(sosResetTimerRef.current);
+      if (sosBeepTimerRef.current) clearTimeout(sosBeepTimerRef.current);
+    };
+  }, []);
 
   // Validate the pairing code on mount
   useEffect(() => {
     let active = true;
     let connected = false;
     let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+    const controller = new AbortController();
     setIsValidating(true);
     setErrorMessage('');
 
-    fetch(`/api/remote/session/validate?code=${encodeURIComponent(code)}`)
+    fetch(`/api/remote/session/validate?code=${encodeURIComponent(code)}`, {
+      signal: controller.signal,
+    })
       .then((res) => {
         if (!res.ok) throw new Error('Pairing session code invalid or expired');
         return res.json();
@@ -51,6 +63,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
         }
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.error(err);
         if (active) {
           setIsCodeValid(false);
@@ -61,6 +74,7 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
 
     return () => {
       active = false;
+      controller.abort();
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (connected) {
         sendRemoteEvent(code, 'connected', false);
@@ -75,11 +89,13 @@ export const RemoteSender: React.FC<RemoteSenderProps> = ({ code, onDisconnect }
   };
 
   const triggerEmergencySos = () => {
+    if (sosResetTimerRef.current) clearTimeout(sosResetTimerRef.current);
+    if (sosBeepTimerRef.current) clearTimeout(sosBeepTimerRef.current);
     setSosSent(true);
     playBeep(400, 0.3);
-    setTimeout(() => playBeep(400, 0.3), 350);
+    sosBeepTimerRef.current = setTimeout(() => playBeep(400, 0.3), 350);
     sendRemoteEvent(code, 'sos', 'SOS DISTRESS BEACON');
-    setTimeout(() => setSosSent(false), 5000);
+    sosResetTimerRef.current = setTimeout(() => setSosSent(false), 5000);
   };
 
   if (isValidating) {
