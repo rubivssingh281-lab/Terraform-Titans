@@ -67,6 +67,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const landmarkerRef = useRef<any>(null);
+  const handleLandmarkerResultsRef = useRef<(results: any) => void>(() => undefined);
 
   const lastAppendedGestureRef = useRef<string>('');
   const gestureHoldStartRef = useRef<number>(0);
@@ -204,7 +205,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
         try {
           const timestamp = performance.now();
           const results = landmarkerRef.current.detectForVideo(videoRef.current, timestamp);
-          handleLandmarkerResults(results);
+          handleLandmarkerResultsRef.current(results);
         } catch (e) {
           // Ignore transient frame dropping errors
         }
@@ -451,6 +452,8 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
       predictionBufferRef.current = [];
     }
   };
+
+  handleLandmarkerResultsRef.current = handleLandmarkerResults;
 
   const handleSelectGesture = (gesture: string) => {
     setCurrentGesture(gesture);
