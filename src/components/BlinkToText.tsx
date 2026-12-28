@@ -407,27 +407,32 @@ export const BlinkToText: React.FC<BlinkToTextProps> = ({ onAddPhraseHistory, re
       return;
     }
 
+    const controller = new AbortController();
     const delayDebounce = setTimeout(async () => {
       try {
-        const res = await fetch('/api/ai/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const data = await requestAiCompletion(
+          {
             text: outputContainer,
             mode: 'blink',
             context: 'Predicting next words for eye blink Morse spelling'
-          })
-        });
-        const data = await res.json();
-        if (data.suggestions && data.suggestions.length > 0) {
+          },
+          fetch,
+          controller.signal
+        );
+        if (!controller.signal.aborted && data.suggestions.length > 0) {
           setAiSuggestions(data.suggestions);
         }
       } catch (e) {
-        console.warn("AI suggestions fetch failed:", e);
+        if (!controller.signal.aborted) {
+          console.warn("AI suggestions fetch failed:", e);
+        }
       }
     }, 800);
 
-    return () => clearTimeout(delayDebounce);
+    return () => {
+      clearTimeout(delayDebounce);
+      controller.abort();
+    };
   }, [outputContainer]);
 
   // Update commit progress bar
