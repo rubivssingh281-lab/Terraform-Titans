@@ -82,8 +82,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
     const link = document.createElement('a');
     link.href = url;
     link.download = `echolytix-history-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Sync state values when patient prop changes
@@ -296,6 +298,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={onLogout}
           className="border border-rose-900/40 bg-rose-50 hover:bg-rose-100 text-rose-600 font-mono-code text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition-all self-start sm:self-auto active:scale-95 shadow-[0_0_12px_rgba(244,63,94,0.08)]"
         >
@@ -357,6 +360,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {/* Tabs Navigation Header */}
             <div className="flex border-b border-[#E6DDC9] bg-[#FFFDF8] p-1 gap-1">
               <button
+                type="button"
                 onClick={() => handleTabChange('settings')}
                 className={`flex-1 py-3 text-xs font-mono-code font-bold rounded-t-2xl transition-all flex items-center justify-center gap-2 ${
                   activeTab === 'settings'
@@ -368,6 +372,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 Patient Profile & Settings
               </button>
               <button
+                type="button"
                 onClick={() => handleTabChange('support')}
                 className={`flex-1 py-3 text-xs font-mono-code font-bold rounded-t-2xl transition-all flex items-center justify-center gap-2 ${
                   activeTab === 'support'
@@ -379,6 +384,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 Contact Support
               </button>
               <button
+                type="button"
                 onClick={() => handleTabChange('admin')}
                 className={`flex-1 py-3 text-xs font-mono-code font-bold rounded-t-2xl transition-all flex items-center justify-center gap-2 ${
                   activeTab === 'admin'
@@ -695,7 +701,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               <a 
                                 href={`https://www.openstreetmap.org/?mlat=${alert.latitude}&mlon=${alert.longitude}#map=15/${alert.latitude}/${alert.longitude}`}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="text-indigo-600 font-bold hover:underline flex items-center gap-0.5"
                               >
                                 <span className="material-symbols-outlined text-[11px]">map</span>
@@ -788,6 +794,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </h3>
             <div className="grid grid-cols-2 gap-2">
               <button
+                type="button"
                 onClick={() => onSelectTab('blink')}
                 className="bg-[#EFE8D8] hover:bg-[#E6DDC9] p-3 rounded-xl border border-[#E6DDC9] hover:border-indigo-500/20 text-center flex flex-col items-center gap-1 transition-all active:scale-95"
               >
@@ -795,6 +802,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="text-[10px] font-mono-code font-bold text-slate-700">Blink Morse</span>
               </button>
               <button
+                type="button"
                 onClick={() => onSelectTab('sign')}
                 className="bg-[#EFE8D8] hover:bg-[#E6DDC9] p-3 rounded-xl border border-[#E6DDC9] hover:border-indigo-500/20 text-center flex flex-col items-center gap-1 transition-all active:scale-95"
               >
@@ -802,6 +810,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="text-[10px] font-mono-code font-bold text-slate-700">Sign Gestures</span>
               </button>
               <button
+                type="button"
                 onClick={() => onSelectTab('tts')}
                 className="bg-[#EFE8D8] hover:bg-[#E6DDC9] p-3 rounded-xl border border-[#E6DDC9] hover:border-indigo-500/20 text-center flex flex-col items-center gap-1 transition-all active:scale-95"
               >
@@ -809,6 +818,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="text-[10px] font-mono-code font-bold text-slate-700">Quick TTS</span>
               </button>
               <button
+                type="button"
                 onClick={() => onSelectTab('morse')}
                 className="bg-[#EFE8D8] hover:bg-[#E6DDC9] p-3 rounded-xl border border-[#E6DDC9] hover:border-indigo-500/20 text-center flex flex-col items-center gap-1 transition-all active:scale-95"
               >
