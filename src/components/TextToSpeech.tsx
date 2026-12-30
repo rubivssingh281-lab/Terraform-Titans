@@ -33,6 +33,7 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
   const [isAddingCategory, setIsAddingCategory] = useState<boolean>(false);
   const [activeAddPhraseCatId, setActiveAddPhraseCatId] = useState<number | null>(null);
   const [newPhraseText, setNewPhraseText] = useState<string>('');
+  const [boardError, setBoardError] = useState<string>('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,7 +126,9 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
 
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCategoryName.trim()) return;
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    setBoardError('');
     const token = localStorage.getItem('echolytix_session_token');
     try {
       const res = await fetch('/api/categories', {
@@ -134,7 +137,7 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ name: newCategoryName.trim() })
+        body: JSON.stringify({ name: trimmed })
       });
       if (res.ok) {
         const added = await res.json();
@@ -142,14 +145,20 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
         setNewCategoryName('');
         setIsAddingCategory(false);
         speakText("Category added");
+      } else {
+        const errData = await res.json().catch(() => null);
+        setBoardError(errData?.error || 'Could not add category.');
       }
     } catch (err) {
       console.error("Failed to add category:", err);
+      setBoardError('Network error while adding category.');
     }
   };
 
   const handleAddPhrase = async (catId: number) => {
-    if (!newPhraseText.trim()) return;
+    const trimmed = newPhraseText.trim();
+    if (!trimmed) return;
+    setBoardError('');
     const token = localStorage.getItem('echolytix_session_token');
     try {
       const res = await fetch(`/api/categories/${catId}/phrases`, {
@@ -158,21 +167,25 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ text: newPhraseText.trim() })
+        body: JSON.stringify({ text: trimmed })
       });
       if (res.ok) {
         setCategories(prev => prev.map(c => {
           if (c.id === catId) {
-            return { ...c, phrases: [...c.phrases, newPhraseText.trim()] };
+            return { ...c, phrases: [...c.phrases, trimmed] };
           }
           return c;
         }));
         setNewPhraseText('');
         setActiveAddPhraseCatId(null);
         speakText("Phrase added");
+      } else {
+        const errData = await res.json().catch(() => null);
+        setBoardError(errData?.error || 'Could not add phrase.');
       }
     } catch (err) {
       console.error("Failed to add phrase:", err);
+      setBoardError('Network error while adding phrase.');
     }
   };
 
@@ -350,6 +363,13 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
               </button>
             </div>
 
+            {/* Board Error Message */}
+            {boardError && (
+              <div role="alert" className="mb-3 text-[11px] font-mono-code text-rose-600 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-lg">
+                {boardError}
+              </div>
+            )}
+
             {/* Add Category Form */}
             {isAddingCategory && (
               <form onSubmit={handleAddCategory} className="mb-4 bg-[#F3EDDF] p-3 rounded-xl border border-[#E6DDC9] flex gap-2">
@@ -373,33 +393,37 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
             {/* Categories & Phrases list (Scroll-clamped to fit viewport) */}
             <div className="flex flex-col gap-4 max-h-[350px] overflow-y-auto pr-1">
               {categories.map((cat, idx) => {
-                const catId = cat.id || idx;
-                const isAddingPhrase = activeAddPhraseCatId === catId;
+                const persistedCatId = typeof cat.id === 'number' ? cat.id : null;
+                const isAddingPhrase = persistedCatId !== null && activeAddPhraseCatId === persistedCatId;
 
                 return (
-                  <div key={idx} className="flex flex-col gap-1.5 bg-[#EFE8D8]/30 p-2.5 rounded-xl border border-[#E6DDC9]/40">
+                  <div key={persistedCatId ?? cat.category ?? idx} className="flex flex-col gap-1.5 bg-[#EFE8D8]/30 p-2.5 rounded-xl border border-[#E6DDC9]/40">
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-mono-code text-indigo-600 font-bold uppercase tracking-wider">
                         {cat.category}
                       </span>
                       
-                      <button
-                        onClick={() => {
-                          if (isAddingPhrase) {
-                            setActiveAddPhraseCatId(null);
-                          } else {
-                            setActiveAddPhraseCatId(catId);
-                          }
-                        }}
-                        className="text-[9px] font-mono-code text-slate-500 hover:text-emerald-600 flex items-center gap-0.5 transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-[10px]">add</span>
-                        {isAddingPhrase ? 'cancel' : 'add phrase'}
-                      </button>
+                      {persistedCatId !== null && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBoardError('');
+                            if (isAddingPhrase) {
+                              setActiveAddPhraseCatId(null);
+                            } else {
+                              setActiveAddPhraseCatId(persistedCatId);
+                            }
+                          }}
+                          className="text-[9px] font-mono-code text-slate-500 hover:text-emerald-600 flex items-center gap-0.5 transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[10px]">add</span>
+                          {isAddingPhrase ? 'cancel' : 'add phrase'}
+                        </button>
+                      )}
                     </div>
 
                     {/* Add Phrase Form inside specific category */}
-                    {isAddingPhrase && (
+                    {isAddingPhrase && persistedCatId !== null && (
                       <div className="flex gap-1.5 mt-1 bg-[#F3EDDF] p-2 rounded-lg border border-[#E6DDC9]">
                         <input
                           type="text"
@@ -410,7 +434,8 @@ export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, 
                           autoFocus
                         />
                         <button
-                          onClick={() => handleAddPhrase(catId)}
+                          type="button"
+                          onClick={() => handleAddPhrase(persistedCatId)}
                           className="bg-indigo-600 hover:bg-indigo-500 text-white px-2 py-0.5 rounded-md text-[10px] font-semibold font-display transition-colors"
                         >
                           Add
