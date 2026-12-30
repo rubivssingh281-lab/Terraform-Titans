@@ -109,6 +109,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
     const sseUrl = `/api/remote/session/stream?code=${encodeURIComponent(pairingCode)}`;
     const es = new EventSource(sseUrl);
     esRef.current = es;
+    let connectBeepTimer: ReturnType<typeof setTimeout> | null = null;
 
     es.onopen = () => {
       addLog('Secure stream connection opened. Waiting for mobile device...');
@@ -138,7 +139,8 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
           addLog(message.connected ? 'Mobile device connected successfully!' : 'Mobile device disconnected.');
           if (message.connected) {
             playBeep(880, 0.12);
-            setTimeout(() => playBeep(1200, 0.12), 100);
+            if (connectBeepTimer) clearTimeout(connectBeepTimer);
+            connectBeepTimer = setTimeout(() => playBeep(1200, 0.12), 100);
           }
           return;
         }
@@ -199,6 +201,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
     };
 
     return () => {
+      if (connectBeepTimer) clearTimeout(connectBeepTimer);
       es.close();
     };
   }, [pairingCode]);
@@ -381,6 +384,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
             {/* Quick Actions Footer */}
             <div className="flex flex-wrap gap-2.5 pt-4 border-t border-[#E6DDC9]">
               <button
+                type="button"
                 onClick={handleSpeakAccumulated}
                 disabled={!accumulatedText && !spelledWord}
                 className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-white font-mono-code text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(99,102,241,0.2)] active:scale-95"
@@ -389,6 +393,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
                 Speak Aloud
               </button>
               <button
+                type="button"
                 onClick={handleCopyToClipboard}
                 disabled={!accumulatedText && !spelledWord}
                 aria-label={copyStatus === 'copied' ? 'Copied to clipboard' : copyStatus === 'failed' ? 'Copy failed' : 'Copy receiver text'}
@@ -405,6 +410,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
                 {copyStatus === 'copied' ? 'Text copied to clipboard.' : copyStatus === 'failed' ? 'Could not copy text to clipboard.' : ''}
               </span>
               <button
+                type="button"
                 onClick={handleSaveToHistory}
                 disabled={!accumulatedText && !spelledWord}
                 className="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-600 border border-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed font-mono-code text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
@@ -413,6 +419,7 @@ export const RemoteReceiver: React.FC<RemoteReceiverProps> = ({
                 Save
               </button>
               <button
+                type="button"
                 onClick={handleClearLocal}
                 disabled={!accumulatedText && !spelledWord && !morseBuffer}
                 className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 disabled:opacity-40 disabled:cursor-not-allowed font-mono-code text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all ml-auto active:scale-95"
