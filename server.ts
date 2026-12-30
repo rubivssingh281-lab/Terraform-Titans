@@ -583,7 +583,10 @@ app.post("/api/phrases/batch", authenticateToken, (req: any, res) => {
 app.delete("/api/phrases/:id", authenticateToken, (req: any, res) => {
   try {
     const { id } = req.params;
-    deleteRecentPhrase(req.patient.id, id);
+    const info = deleteRecentPhrase(req.patient.id, id);
+    if (Number(info.changes) === 0) {
+      return res.status(404).json({ error: "Phrase not found" });
+    }
     return res.json({ success: true, message: `Phrase ${id} deleted` });
   } catch (err: any) {
     console.error("Error deleting phrase:", err);
@@ -627,8 +630,11 @@ app.post("/api/quick-phrases", authenticateToken, (req, res) => {
     }
     const cleanLabel = sanitizeText(label, 100);
     const cleanMorse = sanitizeText(morse, 100);
+    if (!cleanLabel || !cleanMorse) {
+      return res.status(400).json({ error: "Valid non-empty label and morse pattern are required" });
+    }
     const cleanCategory = category ? sanitizeText(category, 50) : undefined;
-    const newQuick = addQuickPhrase(cleanLabel, cleanMorse, cleanCategory);
+    const newQuick = addQuickPhrase(cleanLabel, cleanMorse, cleanCategory || undefined);
     publicDataCache.invalidate("quick-phrases");
     return res.status(201).json(newQuick);
   } catch (err: any) {
@@ -640,7 +646,10 @@ app.post("/api/quick-phrases", authenticateToken, (req, res) => {
 app.delete("/api/quick-phrases/:id", authenticateToken, (req, res) => {
   try {
     const { id } = req.params;
-    deleteQuickPhrase(id);
+    const info = deleteQuickPhrase(id);
+    if (Number(info.changes) === 0) {
+      return res.status(404).json({ error: "Quick phrase not found" });
+    }
     publicDataCache.invalidate("quick-phrases");
     return res.json({ success: true, message: `Quick phrase ${id} deleted` });
   } catch (err: any) {
@@ -1150,6 +1159,9 @@ app.post("/api/support", supportRateLimiter, (req, res) => {
     const cleanName = sanitizeText(name, 100);
     const cleanEmail = sanitizeText(email, 150);
     const cleanMessage = sanitizeText(message, 2000);
+    if (!cleanName || !cleanEmail || !cleanMessage) {
+      return res.status(400).json({ error: "Valid non-empty name, email, and message are required." });
+    }
     const request = createSupportRequest(cleanName, cleanEmail, cleanMessage);
     return res.status(201).json(request);
   } catch (err: any) {

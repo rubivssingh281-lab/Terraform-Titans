@@ -176,10 +176,14 @@ async function main() {
   });
 
   await check('POST + DELETE /api/quick-phrases', async () => {
+    const bad = await api('POST', '/api/quick-phrases', { label: '<b></b>', morse: '·' }, contentUser.token);
+    assert(bad.status === 400, `html-only label should 400, got ${bad.status}`);
     const created = await api('POST', '/api/quick-phrases', { label: `Smoke ${unique()}`, morse: '... --- ...', category: 'Test' }, contentUser.token);
     assert(created.status === 201 && created.data.id, `create HTTP ${created.status}`);
     const del = await api('DELETE', `/api/quick-phrases/${created.data.id}`, null, contentUser.token);
     assert(del.status === 200, `delete HTTP ${del.status}`);
+    const missingDel = await api('DELETE', `/api/quick-phrases/${created.data.id}`, null, contentUser.token);
+    assert(missingDel.status === 404, `second delete should 404, got ${missingDel.status}`);
   });
 
   await check('GET /api/categories', async () => {
@@ -437,7 +441,9 @@ async function main() {
 
   await check("phrases: one patient cannot clear another's history", async () => {
     const keep = `"Keep A ${unique()}"`;
-    await api('POST', '/api/phrases', { text: keep, mode: 'TTS' }, userA.token);
+    const saved = await api('POST', '/api/phrases', { text: keep, mode: 'TTS' }, userA.token);
+    const delByB = await api('DELETE', `/api/phrases/${saved.data.id}`, null, userB.token);
+    assert(delByB.status === 404, `cross-tenant phrase delete should 404, got ${delByB.status}`);
     await api('DELETE', '/api/phrases', null, userB.token);
     const listA = await api('GET', '/api/phrases', null, userA.token);
     assert(Array.isArray(listA.data) && listA.data.some((p) => p.text === keep), "user B wiped user A's history");
