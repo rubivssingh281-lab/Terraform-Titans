@@ -20,21 +20,27 @@ function getAudioContext(): AudioContext {
 
 export function playBeep(frequency = 750, duration = 0.1, type: OscillatorType = 'sine') {
   try {
+    const safeFrequency = clampAudioParam(frequency, 750, 20, 20000);
+    const safeDuration = clampAudioParam(duration, 0.1, 0.01, 5);
     const ctx = getAudioContext();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
     osc.type = type;
-    osc.frequency.setValueAtTime(frequency, ctx.currentTime);
+    osc.frequency.setValueAtTime(safeFrequency, ctx.currentTime);
 
     gain.gain.setValueAtTime(0.2, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + safeDuration);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
 
     osc.start();
-    osc.stop(ctx.currentTime + duration);
+    osc.stop(ctx.currentTime + safeDuration);
   } catch (e) {
     console.warn("Audio playback not allowed or supported", e);
   }
