@@ -70,6 +70,12 @@ export function toggleEmergencySiren(enable: boolean) {
   }, 300);
 }
 
+export function readStoredSpeechRate(): number {
+  if (typeof localStorage === 'undefined') return 1.0;
+  const saved = localStorage.getItem('profile_tts_speed');
+  return clampAudioParam(saved ? parseFloat(saved) : 1.0, 1.0, 0.5, 2.0);
+}
+
 export function speakText(text: string, voiceName?: string, rate?: number, pitch = 1.0) {
   if (!('speechSynthesis' in window)) {
     console.warn("Speech synthesis not supported in this browser.");
@@ -81,11 +87,7 @@ export function speakText(text: string, voiceName?: string, rate?: number, pitch
   const utterance = new SpeechSynthesisUtterance(text);
   
   // Load custom speech rate from patient profile
-  let speechRate = rate;
-  if (speechRate === undefined) {
-    const savedRate = localStorage.getItem('profile_tts_speed');
-    speechRate = savedRate ? parseFloat(savedRate) : 1.0;
-  }
+  const speechRate = rate === undefined ? readStoredSpeechRate() : rate;
   utterance.rate = clampAudioParam(speechRate, 1.0, 0.5, 2.0);
   utterance.pitch = clampAudioParam(pitch, 1.0, 0.5, 2.0);
 

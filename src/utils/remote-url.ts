@@ -26,6 +26,20 @@ function isPrivateIpv4(hostname: string): boolean {
     || (parts[0] === 192 && parts[1] === 168);
 }
 
+const TUNNEL_HOST_SUFFIXES = [
+  '.ngrok.io',
+  '.ngrok-free.app',
+  '.ngrok-free.dev',
+  '.ngrok.app',
+  '.trycloudflare.com',
+  '.loca.lt',
+];
+
+function isTunnelHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return TUNNEL_HOST_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+}
+
 export function buildRemotePairingUrl(location: RemotePairingLocation): string {
   if (!/^\d{6}$/.test(location.code)) {
     throw new TypeError('Pairing links require a valid six-digit session code.');
@@ -40,12 +54,13 @@ export function buildRemotePairingUrl(location: RemotePairingLocation): string {
   if (!resolvedHost || /[\s/?#@]/.test(resolvedHost)) {
     throw new TypeError('Pairing links require a valid host authority.');
   }
-  const localAddress = isLoopbackHost || isPrivateIpv4(hostname);
-  const secureTunnel = resolvedHost.includes('ngrok');
-  const protocol = !localAddress || secureTunnel ? 'https:' : location.protocol;
-  const url = new URL(`${protocol}//${resolvedHost}/`);
+  const url = new URL(`${location.protocol}//${resolvedHost}/`);
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new TypeError('Pairing links require a host without credentials or URL components.');
+  }
+  const localAddress = isLoopbackHost || isPrivateIpv4(hostname);
+  if (!localAddress || isTunnelHost(url.hostname)) {
+    url.protocol = 'https:';
   }
   url.searchParams.set('remote-sender', 'true');
   url.searchParams.set('code', location.code);

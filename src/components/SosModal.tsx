@@ -18,6 +18,19 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
   const [dispatchSuccess, setDispatchSuccess] = useState<boolean>(false);
 
   const speechLoopRef = useRef<any>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    cancelButtonRef.current?.focus();
+
+    return () => {
+      previouslyFocused?.focus();
+    };
+  }, [isOpen]);
 
   // Load patient from storage and request real-time GPS Geolocation
   useEffect(() => {
@@ -247,6 +260,7 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
             <span>Audible Distress Siren Alarm</span>
           </div>
           <button
+            type="button"
             onClick={() => setSirenActive(!sirenActive)}
             className={`px-3 py-1 rounded-full text-xs font-mono-code font-bold transition-colors ${
               sirenActive ? 'bg-rose-500/30 text-rose-500 border border-rose-500/40' : 'bg-[#E6DDC9] text-slate-500'
@@ -258,8 +272,10 @@ export const SosModal: React.FC<SosModalProps> = ({ isOpen, onClose }) => {
 
         {/* Cancel Button */}
         <button
+          ref={cancelButtonRef}
+          type="button"
           onClick={handleClose}
-          className="w-full py-3.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-mono-code font-bold text-sm border border-rose-500/30 transition-all active:scale-95 shadow-[0_4px_12px_rgba(220,38,38,0.2)]"
+          className="w-full py-3.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-mono-code font-bold text-sm border border-rose-500/30 transition-all active:scale-95 shadow-[0_4px_12px_rgba(220,38,38,0.2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
         >
           Cancel SOS Alert
         </button>

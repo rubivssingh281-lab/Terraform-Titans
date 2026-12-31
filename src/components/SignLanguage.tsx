@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SIGN_CAMERA_FEED_URL } from '../data';
-import { speakText, playBeep } from '../utils/sound';
+import { speakText, playBeep, readStoredSpeechRate } from '../utils/sound';
 import { sendRemoteEvent } from '../utils/remote';
 import { classifyGesture, FingerStates, GESTURE_CLASSES } from '../utils/gesture';
 import { HandGlyph, GESTURE_GLYPHS } from './HandGlyph';
@@ -56,10 +56,7 @@ export const SignLanguage: React.FC<SignLanguageProps> = ({ onAddPhraseHistory, 
   const predictionBufferRef = useRef<string[]>([]);
 
   // Voice speech synthesis controls
-  const [rate, setRate] = useState<number>(() => {
-    const saved = localStorage.getItem('profile_tts_speed');
-    return saved ? parseFloat(saved) : 1.0;
-  });
+  const [rate, setRate] = useState<number>(() => readStoredSpeechRate());
   const [pitch, setPitch] = useState<number>(1.0);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoice, setSelectedVoice] = useState<string>('');

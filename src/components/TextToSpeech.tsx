@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TTS_PHRASE_CATEGORIES as FALLBACK_CATEGORIES } from '../data';
-import { speakText } from '../utils/sound';
+import { speakText, readStoredSpeechRate } from '../utils/sound';
 import completionModel from '../data/completion_model.json';
 import { sendRemoteEvent } from '../utils/remote';
 import { requestAiCompletion } from '../utils/ai';
@@ -18,10 +18,7 @@ interface TextToSpeechProps {
 
 export const TextToSpeech: React.FC<TextToSpeechProps> = ({ onAddPhraseHistory, remoteCode }) => {
   const [textInput, setTextInput] = useState<string>('Hello, I am using Echolytix to communicate.');
-  const [rate, setRate] = useState<number>(() => {
-    const saved = localStorage.getItem('profile_tts_speed');
-    return saved ? parseFloat(saved) : 1.0;
-  });
+  const [rate, setRate] = useState<number>(() => readStoredSpeechRate());
   const [pitch, setPitch] = useState<number>(1.0);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoice, setSelectedVoice] = useState<string>('');

@@ -273,7 +273,9 @@ export default function App() {
       return;
     }
 
+    const controller = new AbortController();
     fetch('/api/auth/me', {
+      signal: controller.signal,
       headers: {
         'Authorization': `Bearer ${token}`
       }
@@ -283,27 +285,35 @@ export default function App() {
         throw new Error('Session invalid or expired');
       })
       .then(data => {
+        if (controller.signal.aborted) return;
         if (!isPatientData(data)) throw new Error('Invalid patient data');
         setPatient(data);
         setSessionToken(token);
         setIsLoggedIn(true);
       })
       .catch(err => {
+        if (controller.signal.aborted) return;
         console.warn('Session verification failed:', err);
         localStorage.removeItem('echolytix_session_token');
         localStorage.removeItem('echolytix_logged_in');
         localStorage.removeItem('echolytix_patient');
       })
       .finally(() => {
-        setIsCheckingAuth(false);
+        if (!controller.signal.aborted) {
+          setIsCheckingAuth(false);
+        }
       });
+
+    return () => controller.abort();
   }, []);
 
   // Fetch recent phrases when logged in
   useEffect(() => {
     if (!isLoggedIn || !sessionToken) return;
 
+    const controller = new AbortController();
     fetch('/api/phrases', {
+      signal: controller.signal,
       headers: {
         'Authorization': `Bearer ${sessionToken}`
       }
@@ -313,13 +323,20 @@ export default function App() {
         throw new Error('Failed to fetch phrases');
       })
       .then((data: unknown) => {
+        if (controller.signal.aborted) return;
         if (!Array.isArray(data) || !data.every(isRecentPhrase)) {
           console.warn('Could not load phrase history: invalid response data');
           return;
         }
-        if (data.length > 0) setRecentPhrases(data);
+        setRecentPhrases(data);
       })
-      .catch(err => console.warn('Could not load phrase history:', err));
+      .catch(err => {
+        if (!controller.signal.aborted) {
+          console.warn('Could not load phrase history:', err);
+        }
+      });
+
+    return () => controller.abort();
   }, [isLoggedIn, sessionToken]);
 
   const syncPatientProfileCache = (patientData: PatientData): void => {

@@ -700,9 +700,10 @@ app.post("/api/categories", authenticateToken, (req, res) => {
 
 app.post("/api/categories/:id/phrases", authenticateToken, (req, res) => {
   try {
-    const categoryId = parseInt(req.params.id, 10);
+    const rawId = typeof req.params.id === "string" ? req.params.id.trim() : "";
+    const categoryId = /^\d+$/.test(rawId) ? Number(rawId) : NaN;
     const { text } = req.body;
-    if (!text || isNaN(categoryId)) {
+    if (!text || !Number.isSafeInteger(categoryId) || categoryId < 1) {
       return res.status(400).json({ error: "Valid category ID and phrase text are required" });
     }
     const cleanText = sanitizeText(text, 500);
@@ -1381,8 +1382,8 @@ app.post("/api/remote/session/create", remoteCreateRateLimiter, (req, res) => {
 app.get("/api/remote/session/validate", (req, res) => {
   try {
     const { code } = req.query;
-    if (!code || typeof code !== "string") {
-      return res.status(400).json({ error: "Missing pairing session code" });
+    if (!code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: "A valid six-digit pairing session code is required" });
     }
 
     const session = remoteSessions.get(code);
@@ -1402,8 +1403,8 @@ app.get("/api/remote/session/validate", (req, res) => {
 
 app.get("/api/remote/session/stream", (req, res) => {
   const { code } = req.query;
-  if (!code || typeof code !== "string") {
-    return res.status(400).json({ error: "Missing session code" });
+  if (!code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ error: "A valid six-digit session code is required" });
   }
 
   const session = remoteSessions.get(code);

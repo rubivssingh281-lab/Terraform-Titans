@@ -39,6 +39,20 @@ test('public and tunnel hosts use HTTPS while private network hosts keep their p
     host: 'demo.ngrok-free.app',
     serverIp: '',
   }), /^https:\/\/demo\.ngrok-free\.app\//);
+
+  assert.match(buildRemotePairingUrl({
+    ...baseLocation,
+    hostname: 'localhost',
+    host: 'demo.trycloudflare.com',
+    serverIp: '',
+  }), /^https:\/\/demo\.trycloudflare\.com\//);
+
+  assert.match(buildRemotePairingUrl({
+    ...baseLocation,
+    hostname: '192.168.1.5',
+    host: 'myngrok.local:3000',
+    serverIp: '',
+  }), /^http:\/\/myngrok\.local:3000\//);
 });
 
 test('pairing URL builder preserves bracketed IPv6 authorities', () => {

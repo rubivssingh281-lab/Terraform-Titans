@@ -201,6 +201,8 @@ async function main() {
     assert(phrase.status === 201, `phrase HTTP ${phrase.status}`);
     const missing = await api('POST', '/api/categories/999999/phrases', { text: 'Orphan' }, contentUser.token);
     assert(missing.status === 404, `missing category should 404, got ${missing.status}`);
+    const badId = await api('POST', `/api/categories/${cat.data.id}abc/phrases`, { text: 'Bad ID' }, contentUser.token);
+    assert(badId.status === 400, `malformed category ID should 400, got ${badId.status}`);
   });
 
   await check('GET /api/settings', async () => {
@@ -291,6 +293,9 @@ async function main() {
 
     const invalid = await api('GET', '/api/remote/session/validate?code=000000');
     assert(invalid.status === 404, `invalid code should 404, got ${invalid.status}`);
+
+    const malformed = await api('GET', '/api/remote/session/validate?code=bad');
+    assert(malformed.status === 400, `malformed code should 400, got ${malformed.status}`);
 
     const controller = new AbortController();
     const stream = await fetch(`${BASE}/api/remote/session/stream?code=${code}`, { signal: controller.signal });
