@@ -34,6 +34,13 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
 
   const pressStartRef = useRef<number>(0);
   const keyboardPressCodeRef = useRef<string | null>(null);
+  const mappingBeepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mappingBeepTimerRef.current) clearTimeout(mappingBeepTimerRef.current);
+    };
+  }, []);
 
   // Bluetooth Switch Custom Trigger Configuration
   const [triggerKey, setTriggerKey] = useState<string>(() => {
@@ -164,7 +171,8 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
         localStorage.setItem('echolytix_trigger_code', code);
         setIsMappingKey(false);
         playBeep(900, 0.1);
-        setTimeout(() => playBeep(1100, 0.1), 100);
+        if (mappingBeepTimerRef.current) clearTimeout(mappingBeepTimerRef.current);
+        mappingBeepTimerRef.current = setTimeout(() => playBeep(1100, 0.1), 100);
         return;
       }
 
@@ -227,7 +235,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
       tokens.pop();
       setCurrentSequence(tokens.join(' '));
     } else if (translatedText) {
-      setTranslatedText(prev => prev.slice(0, -1));
+      setTranslatedText(prev => Array.from(prev).slice(0, -1).join(''));
       if (remoteCode) {
         sendRemoteEvent(remoteCode, 'backspace', '');
       }
@@ -242,13 +250,11 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
   };
 
   const handleDeleteLastLetter = () => {
-    setTranslatedText(prev => {
-      if (!prev) return '';
-      if (remoteCode) {
-        sendRemoteEvent(remoteCode, 'backspace', '');
-      }
-      return prev.slice(0, -1);
-    });
+    if (!translatedText) return;
+    setTranslatedText(prev => Array.from(prev).slice(0, -1).join(''));
+    if (remoteCode) {
+      sendRemoteEvent(remoteCode, 'backspace', '');
+    }
   };
 
   const handleClearAll = () => {
@@ -353,6 +359,7 @@ export const MorseTranslator: React.FC<MorseTranslatorProps> = ({ onAddPhraseHis
               </div>
 
               <button
+                type="button"
                 onClick={() => {
                   setIsMappingKey(true);
                   playBeep(650, 0.1);
